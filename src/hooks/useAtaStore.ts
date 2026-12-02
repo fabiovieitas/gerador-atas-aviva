@@ -21,7 +21,7 @@ const cleanUrls = (val: unknown): string[] => {
 };
 
 const initialFormData: AtaFormData = {
-  dataReuniao: '', tipoAssembleia: 'Ordinária',
+  dataReuniao: new Date().toLocaleDateString('en-CA'), tipoAssembleia: 'Ordinária',
   horaInicio: '', horaTermino: '',
   semQuorum: false, horaSegundaChamada: '',
   tituloDirigente: 'Presbítero',

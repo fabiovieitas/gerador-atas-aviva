@@ -1,4 +1,4 @@
-import { Document, Paragraph, TextRun, AlignmentType, HeadingLevel, Packer } from "docx";
+import { Document, Paragraph, TextRun, AlignmentType, HeadingLevel, Packer, Table, TableRow, TableCell, WidthType, BorderStyle } from "docx";
 
 interface SignatureData {
   secretarioNome: string;
@@ -141,79 +141,73 @@ export async function exportarParaDocx(
     })
   );
 
-  // 4. Assinatura do Pastor Dirigente
-  paragraphs.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 400, after: 60 },
-      children: [
-        new TextRun({
-          text: "____________________________________________________",
-          size: 20,
-          font: "Calibri",
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 40 },
-      children: [
-        new TextRun({
-          text: signatures.presidenteNome || "Pastor Dirigente",
-          bold: true,
-          size: 22,
-          font: "Calibri",
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 300 },
-      children: [
-        new TextRun({
-          text: signatures.presidenteCargo || "1º Dirigente e Pastor",
-          size: 20,
-          font: "Calibri",
-          color: "444444",
-        }),
-      ],
-    })
-  );
+  // 4. Assinaturas lado a lado (2 colunas: Secretário à esquerda, Dirigente à direita)
+  const noBorders = {
+    top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  };
 
-  // 5. Assinatura do Secretário
-  paragraphs.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 300, after: 60 },
+  const buildSignatureCell = (nome: string, cargo: string) =>
+    new TableCell({
+      width: { size: 50, type: WidthType.PERCENTAGE },
+      borders: noBorders,
       children: [
-        new TextRun({
-          text: "____________________________________________________",
-          size: 20,
-          font: "Calibri",
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 300, after: 80 },
+          children: [
+            new TextRun({
+              text: "______________________________",
+              size: 22,
+              font: "Calibri",
+            }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 30 },
+          children: [
+            new TextRun({
+              text: nome,
+              size: 22,
+              font: "Calibri",
+            }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 200 },
+          children: [
+            new TextRun({
+              text: cargo,
+              size: 20,
+              font: "Calibri",
+            }),
+          ],
         }),
       ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 40 },
-      children: [
-        new TextRun({
-          text: signatures.secretarioNome || "Secretário(a)",
-          bold: true,
-          size: 22,
-          font: "Calibri",
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 200 },
-      children: [
-        new TextRun({
-          text: signatures.secretarioCargo || "Secretário(a)",
-          size: 20,
-          font: "Calibri",
-          color: "444444",
+    });
+
+  (paragraphs as (Paragraph | Table)[]).push(
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: noBorders,
+      rows: [
+        new TableRow({
+          children: [
+            buildSignatureCell(
+              signatures.secretarioNome || "Secretário(a)",
+              signatures.secretarioCargo || "Secretário(a)"
+            ),
+            buildSignatureCell(
+              signatures.presidenteNome || "Pastor Dirigente",
+              signatures.presidenteCargo || "1º Dirigente e Presbítero"
+            ),
+          ],
         }),
       ],
     })

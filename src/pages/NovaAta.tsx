@@ -16,8 +16,6 @@ import { PresencaQR } from "@/components/PresencaQR";
 import { QuorumAdvisor } from "@/components/QuorumAdvisor";
 import { AudioMeetingRecorder } from "@/components/AudioMeetingRecorder";
 import { useAuth } from "@/hooks/useAuth";
-import { AVIVA_TEMPLATES, aplicarModeloAVIVA } from "@/lib/cartorial";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Props {
   store: ReturnType<typeof useAtaStore>;
@@ -212,6 +210,19 @@ export function NovaAtaPage({ store }: Props) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Destaque para Gravação de Reunião */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border-2 border-primary/25 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent shadow-sm">
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold text-foreground">Gravação Inteligente de Reunião</p>
+          <p className="text-xs text-muted-foreground">
+            Grave o áudio da reunião e transcreva automaticamente para preencher a ata.
+          </p>
+        </div>
+        <div className="shrink-0">
+          <AudioMeetingRecorder churchId={store.selectedChurchId || undefined} onApplyToAta={handleApplyAudio} />
+        </div>
+      </div>
+
       {/* Action bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -228,31 +239,6 @@ export function NovaAtaPage({ store }: Props) {
           <Button variant="outline" onClick={handleLimpar} className="gap-2 px-4 py-2.5 text-sm border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive">
             <Eraser className="w-4 h-4" /> Limpar
           </Button>
-          <AudioMeetingRecorder churchId={store.selectedChurchId || undefined} onApplyToAta={handleApplyAudio} />
-          <Select
-            value=""
-            onValueChange={(templateId) => {
-              const tpl = AVIVA_TEMPLATES.find((t) => t.id === templateId);
-              if (!tpl) return;
-              const updated = aplicarModeloAVIVA(store.formData, tpl);
-              store.updateField("tipoAssembleia", updated.tipoAssembleia);
-              store.updateField("assuntosPrincipais", updated.assuntosPrincipais);
-              store.updateField("tags", updated.tags);
-              store.updateField("deliberacoes", updated.deliberacoes);
-              toast.success(`Modelo "${tpl.nome}" aplicado!`);
-            }}
-          >
-            <SelectTrigger className="w-[200px] h-10 text-xs font-medium border-primary/30">
-              <SelectValue placeholder="Modelos AVIVA..." />
-            </SelectTrigger>
-            <SelectContent>
-              {AVIVA_TEMPLATES.map((tpl) => (
-                <SelectItem key={tpl.id} value={tpl.id}>
-                  {tpl.nome}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
 
         {typeof store.currentAtaId === 'string' && (
