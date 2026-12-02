@@ -117,6 +117,11 @@ export function MeetingInfoSection({ data, onUpdate, onSaveDefault, membros, mem
     onUpdate('fotosAssinaturaUrls', filtered);
   };
 
+  // Regra de quórum Art. 53 consistente com QuorumAdvisor
+  const activeMembros = membros.filter(m => m.ativo !== false);
+  const maioriaSimples = activeMembros.length > 0 ? Math.floor(activeMembros.length / 2) + 1 : 0;
+  const quorumAtingido = activeMembros.length > 0 ? membrosPresentes.length >= maioriaSimples : false;
+
   return (
     <div className="section-card space-y-6">
       {/* Área de Upload com Destaque */}
@@ -215,28 +220,27 @@ export function MeetingInfoSection({ data, onUpdate, onSaveDefault, membros, mem
       </div>
 
       {/* Quorum Warning Section */}
-      {membros.length > 0 && (
-        <div className={`mt-6 p-4 rounded-xl border ${membrosPresentes.length >= Math.ceil((membros.length * 2) / 3) ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+      {activeMembros.length > 0 && (
+        <div className={`mt-6 p-4 rounded-xl border ${quorumAtingido ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
           <div className="flex items-start gap-3">
-            {membrosPresentes.length >= Math.ceil((membros.length * 2) / 3) ? (
+            {quorumAtingido ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
             ) : (
               <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             )}
             <div className="space-y-3 flex-1">
               <div>
-                <h4 className={`text-sm font-bold ${membrosPresentes.length >= Math.ceil((membros.length * 2) / 3) ? 'text-emerald-800' : 'text-amber-800'}`}>
-                  {membrosPresentes.length >= Math.ceil((membros.length * 2) / 3) 
-                    ? "Quórum Mínimo Atingido (2/3)" 
+                <h4 className={`text-sm font-bold ${quorumAtingido ? 'text-emerald-800' : 'text-amber-800'}`}>
+                  {quorumAtingido 
+                    ? "Quórum Regular Atingido (50% + 1)" 
                     : "Quórum Insuficiente na 1ª Chamada"}
                 </h4>
-                <p className={`text-xs mt-1 ${membrosPresentes.length >= Math.ceil((membros.length * 2) / 3) ? 'text-emerald-600' : 'text-amber-700'}`}>
-                  De acordo com o Art. 53 do Estatuto, é necessário 2/3 dos membros ({Math.ceil((membros.length * 2) / 3)} de {membros.length}) para abrir a sessão. 
-                  Atualmente há {membrosPresentes.length} presentes.
+                <p className={`text-xs mt-1 ${quorumAtingido ? 'text-emerald-600' : 'text-amber-700'}`}>
+                  De acordo com o Art. 53 do Estatuto, é necessária maioria absoluta ({maioriaSimples} de {activeMembros.length} membros ativos) para abrir a sessão em 1ª convocação (sendo 2/3 exigidos apenas para reforma estatutária, alienação de bens ou destituição). Atualmente há {membrosPresentes.length} presente(s).
                 </p>
               </div>
 
-              {membrosPresentes.length < Math.ceil((membros.length * 2) / 3) && (
+              {!quorumAtingido && (
                 <div className="bg-white/60 p-3 rounded-lg border border-amber-200/50">
                   <div className="flex items-center gap-2">
                     <Checkbox checked={data.semQuorum} onCheckedChange={v => onUpdate('semQuorum', !!v)} id="semQuorum" className="border-amber-400 data-[state=checked]:bg-amber-600 data-[state=checked]:text-white" />
@@ -252,7 +256,7 @@ export function MeetingInfoSection({ data, onUpdate, onSaveDefault, membros, mem
       )}
 
       {/* Manual Checkbox fallback if no members registered */}
-      {membros.length === 0 && (
+      {activeMembros.length === 0 && (
         <div className="flex items-center gap-2 mt-4">
           <Checkbox checked={data.semQuorum} onCheckedChange={v => onUpdate('semQuorum', !!v)} id="semQuorum" />
           <Label htmlFor="semQuorum" className="font-normal">Não houve quórum na 1ª chamada</Label>

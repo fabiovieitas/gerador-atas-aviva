@@ -1,7 +1,13 @@
 {
+  "crons": [
+    {
+      "path": "/api/keepalive",
+      "schedule": "0 9 */3 * *"
+    }
+  ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]

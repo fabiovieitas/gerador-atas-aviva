@@ -5,12 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { getGroqApiKey } from "@/lib/aiConfig";
+import { callAiChatWithFallback } from "@/lib/aiConfig";
 
 interface Props {
   estatutoTexto?: string | null;
   regimentoTexto?: string | null;
   churchNome?: string;
+  geminiApiKey?: string | null;
 }
 
 interface ChatMessage {
@@ -65,7 +66,7 @@ function extractRelevantStatuteContext(fullText: string | null | undefined, quer
   return selected.join("\n\n");
 }
 
-export function LegalAssistantModal({ estatutoTexto, regimentoTexto, churchNome }: Props) {
+export function LegalAssistantModal({ estatutoTexto, regimentoTexto, churchNome, geminiApiKey }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -102,65 +103,20 @@ ${baseLegal || "Estatuto Social padrão da Igreja Evangélica AVIVA (Art. 53: Qu
 
     let answer = "";
 
-    // 1. TIER 1: Groq com modelo Qwen 27B de alta precisão jurídica e estatutária (HTTPS direto, produção, mobile e Vercel)
     try {
-      const groqKey = getGroqApiKey();
-      const resGroq = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey}`,
-        },
-        body: JSON.stringify({
-          model: "qwen/qwen3.8-27b",
+      answer = (
+        await callAiChatWithFallback({
           messages: [
             { role: "system", content: systemPrompt },
             ...newMessages.slice(-4),
           ],
           temperature: 0.2,
-          max_tokens: 600,
-        }),
-      });
-
-      if (resGroq.ok) {
-        const dataGroq = await resGroq.json();
-        const content = dataGroq.choices?.[0]?.message?.content?.trim();
-        if (content) answer = content;
-      }
-    } catch (errGroq) {
-      console.warn("Groq falhou no assistente jurídico, tentando FreeLLMAPI...", errGroq);
-    }
-
-    // 2. TIER 2: FreeLLMAPI local (se rodando em ambiente local/HTTP)
-    if (!answer) {
-      try {
-        const freeLlmUrl = import.meta.env.VITE_FREELLMAPI_URL || "http://127.0.0.1:3001/v1";
-        const freeLlmKey = import.meta.env.VITE_FREELLMAPI_KEY || "freellmapi-0af93b3a0e1cbe45a5785fd84071080555fc11b147d6f7f2";
-
-        const response = await fetch(`${freeLlmUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${freeLlmKey}`,
-          },
-          body: JSON.stringify({
-            model: "claude-sonnet-4-5",
-            messages: [
-              { role: "system", content: systemPrompt },
-              ...newMessages.slice(-4),
-            ],
-            temperature: 0.2,
-          }),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          const content = data.choices?.[0]?.message?.content?.trim();
-          if (content) answer = content;
-        }
-      } catch (errFree) {
-        console.warn("FreeLLMAPI indisponível ou bloqueado por Mixed Content:", errFree);
-      }
+          maxTokens: 600,
+          geminiApiKey,
+        })
+      ).trim();
+    } catch (err) {
+      console.warn("Assistente jurídico indisponível no momento:", err);
     }
 
     if (answer) {
@@ -253,7 +209,7 @@ ${baseLegal || "Estatuto Social padrão da Igreja Evangélica AVIVA (Art. 53: Qu
             {loading && (
               <div className="p-3 rounded-xl bg-card border rounded-bl-sm text-xs flex items-center gap-2 text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                <span>Consultando o Estatuto e Regimento via FreeLLMAPI...</span>
+                <span>Consultando o Estatuto e Regimento...</span>
               </div>
             )}
           </div>

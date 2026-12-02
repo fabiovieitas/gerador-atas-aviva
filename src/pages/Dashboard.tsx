@@ -55,7 +55,7 @@ function UserSupportMessages() {
       </h3>
       <div className="space-y-4">
         {tickets.map(t => (
-          <div key={t.id} className="p-4 rounded-xl bg-white border shadow-sm group">
+          <div key={t.id} className="p-4 rounded-xl bg-card border shadow-sm group">
             <div className="flex justify-between mb-2">
               <span className="text-[10px] font-bold text-muted-foreground uppercase">{t.subject}</span>
               <div className="flex items-center gap-2">
@@ -63,11 +63,11 @@ function UserSupportMessages() {
                 <button onClick={() => handleDelete(t.id)} className="text-muted-foreground hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             </div>
-            <p className="text-[15px] font-bold text-slate-900 leading-snug mb-3">{t.message}</p>
+            <p className="text-[15px] font-bold text-foreground leading-snug mb-3">{t.message}</p>
             {t.reply && (
-              <div className="mt-3 p-3 rounded-lg bg-green-50 border border-green-200 relative">
-                <div className="absolute -top-2 left-3 px-2 bg-green-600 text-white text-[8px] font-bold rounded uppercase">Resposta do Suporte</div>
-                <p className="text-sm text-slate-900 font-bold leading-relaxed">{t.reply}</p>
+              <div className="mt-3 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 relative">
+                <div className="absolute -top-2 left-3 px-2 bg-emerald-600 text-white text-[8px] font-bold rounded uppercase">Resposta do Suporte</div>
+                <p className="text-sm text-foreground font-bold leading-relaxed">{t.reply}</p>
               </div>
             )}
           </div>
@@ -125,8 +125,8 @@ function NewsManager() {
 
       <div className="space-y-2">
         {news.map(n => (
-          <div key={n.id} className="flex items-center justify-between p-2.5 bg-white border rounded-xl shadow-sm group">
-            <p className="text-[11px] font-bold truncate pr-2">{n.title}</p>
+          <div key={n.id} className="flex items-center justify-between p-2.5 bg-card border rounded-xl shadow-sm group">
+            <p className="text-[11px] font-bold truncate pr-2 text-foreground">{n.title}</p>
             <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <button onClick={() => { setEditing(n); setIsDialogOpen(true); }} className="p-1 hover:bg-muted rounded"><Pencil className="w-3 h-3" /></button>
             </div>
@@ -202,25 +202,25 @@ function SupportTicketsList({ onNewStatus }: { onNewStatus: (hasNew: boolean) =>
 
       <div className="grid gap-4">
         {filtered.map(t => (
-          <div key={t.id} className={`p-4 rounded-xl border bg-white shadow-sm transition-all ${t.status === 'resolvido' ? 'border-success/20 opacity-70' : 'border-primary/20'}`}>
+          <div key={t.id} className={`p-4 rounded-xl border bg-card shadow-sm transition-all ${t.status === 'resolvido' ? 'border-success/20 opacity-70' : 'border-primary/20'}`}>
             <div className="flex justify-between items-start mb-3">
               <div className="flex items-center gap-2">
-                <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${t.status === 'resolvido' ? 'bg-success/10 text-success' : t.status === 'futuro' ? 'bg-purple-100 text-purple-700' : 'bg-primary/10 text-primary'}`}>
+                <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${t.status === 'resolvido' ? 'bg-success/10 text-success' : t.status === 'futuro' ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300' : 'bg-primary/10 text-primary'}`}>
                   {t.subject}
                 </span>
-                <span className="text-[11px] font-bold text-slate-900">{t.user_nome}</span>
+                <span className="text-[11px] font-bold text-foreground">{t.user_nome}</span>
               </div>
               <button onClick={() => handleAction(t.id, 'delete')} className="text-muted-foreground hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
             
-            <p className="text-[14px] font-bold text-slate-900 mb-4 bg-muted/30 p-3 rounded-lg leading-relaxed border-l-4 border-primary/20">
+            <p className="text-[14px] font-bold text-foreground mb-4 bg-muted/30 p-3 rounded-lg leading-relaxed border-l-4 border-primary/20">
               "{t.message}"
             </p>
             
             <div className="space-y-2">
               {t.reply && (
-                <div className="mb-3 p-2 rounded-lg bg-green-50 border border-green-200">
-                  <p className="text-[12px] text-slate-900 font-bold italic leading-relaxed">{t.reply}</p>
+                <div className="mb-3 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                  <p className="text-[12px] text-foreground font-bold italic leading-relaxed">{t.reply}</p>
                 </div>
               )}
               
@@ -318,9 +318,9 @@ export function DashboardPage({ store }: Props) {
         </div>
         <div className="flex items-center gap-3">
           {isMaster && (
-             <div className="relative p-2 bg-red-50 rounded-full border border-red-100">
-               <Bell className={`w-5 h-5 text-red-500 ${hasNewAlert ? 'animate-bounce' : ''}`} />
-               {hasNewAlert && <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-600 rounded-full animate-ping" />}
+             <div className="relative p-2 bg-destructive/10 rounded-full border border-destructive/20">
+               <Bell className={`w-5 h-5 text-destructive ${hasNewAlert ? 'animate-bounce' : ''}`} />
+               {hasNewAlert && <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-destructive rounded-full animate-ping" />}
              </div>
           )}
           <Button variant="outline" size="sm" onClick={() => { fetchActivities(); fetchGlobalStats(); }} className="rounded-xl border-primary/20">
@@ -364,12 +364,12 @@ export function DashboardPage({ store }: Props) {
                   <div className="flex justify-between items-start gap-4">
                     <div>
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-sm font-bold text-slate-900">{log.profiles?.nome || 'Sistema'}</span>
+                        <span className="text-sm font-bold text-foreground">{log.profiles?.nome || 'Sistema'}</span>
                         <span className="text-[9px] uppercase font-bold px-2 py-0.5 rounded-full bg-primary/5 text-primary border border-primary/10">
                           {log.action.replace('_', ' ')}
                         </span>
                       </div>
-                      <p className="text-[13px] text-slate-900">{log.details}</p>
+                      <p className="text-[13px] text-foreground">{log.details}</p>
                     </div>
                     <time className="text-[10px] font-mono text-muted-foreground">{new Date(log.created_at).toLocaleDateString()}</time>
                   </div>
@@ -400,7 +400,7 @@ export function DashboardPage({ store }: Props) {
             <div className="space-y-2">
               {store.historico.slice(0, 5).map(ata => (
                 <div key={ata.id} className="p-3 rounded-xl bg-muted/20 hover:bg-primary/5 border border-transparent cursor-pointer transition-all" onClick={() => { store.carregarDoHistorico(ata); navigate('/nova-ata'); }}>
-                  <p className="text-[12px] font-bold text-slate-900 truncate">{ata.titulo}</p>
+                  <p className="text-[12px] font-bold text-foreground truncate">{ata.titulo}</p>
                   <p className="text-[9px] text-muted-foreground uppercase">{new Date(ata.geradoEm).toLocaleDateString()}</p>
                 </div>
               ))}
@@ -414,7 +414,7 @@ export function DashboardPage({ store }: Props) {
                 {globalStats.atasPorIgreja.map(item => (
                   <div key={item.church_name} className="space-y-1.5">
                     <div className="flex justify-between text-xs">
-                      <span className="font-bold text-slate-900 truncate max-w-[150px]">{item.church_name}</span>
+                      <span className="font-bold text-foreground truncate max-w-[150px]">{item.church_name}</span>
                       <span className="font-black text-primary">{item.count}</span>
                     </div>
                     <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">

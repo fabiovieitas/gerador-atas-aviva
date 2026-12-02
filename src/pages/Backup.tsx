@@ -82,13 +82,13 @@ export function BackupPage() {
 
       <div className="grid gap-6">
         {/* Aviso de Segurança */}
-        <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 flex gap-4">
-          <div className="p-2 bg-indigo-100 rounded-full text-indigo-600 shrink-0 h-fit">
+        <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex gap-4">
+          <div className="p-2 bg-indigo-500/15 rounded-full text-indigo-600 dark:text-indigo-400 shrink-0 h-fit">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-indigo-800">Segurança de Dados (GDPR/LGPD)</h4>
-            <p className="text-xs text-indigo-700 leading-relaxed mt-1">
+            <h4 className="font-bold text-sm text-indigo-900 dark:text-indigo-200">Segurança de Dados (GDPR/LGPD)</h4>
+            <p className="text-xs text-indigo-800 dark:text-indigo-300 leading-relaxed mt-1">
               O sistema AVIVA utiliza o Supabase para armazenamento criptografado. No entanto, recomendamos realizar um backup offline mensal para garantir a soberania dos dados da sua igreja local.
             </p>
           </div>
@@ -134,13 +134,13 @@ export function BackupPage() {
         </div>
 
         {/* Informação sobre Google Drive */}
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-100 flex gap-4">
-          <div className="p-2 bg-amber-100 rounded-full text-amber-600 shrink-0 h-fit">
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex gap-4">
+          <div className="p-2 bg-amber-500/15 rounded-full text-amber-600 dark:text-amber-400 shrink-0 h-fit">
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-amber-800">Sincronização com Google Drive</h4>
-            <p className="text-xs text-amber-700 leading-relaxed mt-1">
+            <h4 className="font-bold text-sm text-amber-900 dark:text-amber-200">Sincronização com Google Drive</h4>
+            <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed mt-1">
               A exportação para o Google Drive exige uma chave de API específica da sua igreja. 
               Por enquanto, use o botão **"Backup Completo"** acima para baixar os dados e salvá-los manualmente na sua pasta do Drive. 
               Isso garante que cada igreja tenha seu arquivo separado.

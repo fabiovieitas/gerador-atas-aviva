@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FileText, Trash2, Eye, Clock, User, Church, Filter, Image as ImageIcon, Users, ExternalLink, Book, CheckSquare, X, RefreshCcw, Download, Tag } from "lucide-react";
+import { FileText, Trash2, Eye, Clock, User, Church, Filter, Image as ImageIcon, Users, ExternalLink, Book, CheckSquare, X, RefreshCcw, Download, Tag, ShieldCheck, Lock } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAtaStore } from "@/hooks/useAtaStore";
 import { exportarParaDocx } from "@/lib/docxExport";
 import { safeParseArray } from "@/components/MeetingInfoSection";
+import { formatarNumeroAta, gerarHashAutenticidade } from "@/lib/cartorial";
 // import html2pdf from 'html2pdf.js';
 
 interface AtaRow {
@@ -28,6 +29,10 @@ interface AtaRow {
   church_nome?: string;
   autor_nome?: string;
   editor_nome?: string;
+  numero_ata?: number | null;
+  ano_ata?: number | null;
+  status?: string | null;
+  hash_integridade?: string | null;
 }
 
 interface ChurchOption {
@@ -216,9 +221,14 @@ export function HistoricoPage({ store }: Props) {
         nome: ata.church_nome && ata.church_nome !== "—" ? ata.church_nome : (churchInfo?.nome || store.churchInfo?.nome || "Igreja Evangélica AVIVA"),
         cidade: store.churchInfo?.cidade || "",
         estado: store.churchInfo?.estado || "",
+        cnpj: store.defaults?.cnpj || store.churchInfo?.cnpj || "",
       };
 
-      const blob = await exportarParaDocx(ata.titulo, ata.conteudo || "", signatureData, church);
+      const blob = await exportarParaDocx(ata.titulo, ata.conteudo || "", signatureData, church, {
+        numeroAtaFormatado: formatarNumeroAta(ata.numero_ata, ata.ano_ata) || undefined,
+        hashAutenticidade: ata.hash_integridade || undefined,
+        membrosPresentes: ata.dados_json?.membrosPresentes || undefined,
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -232,6 +242,53 @@ export function HistoricoPage({ store }: Props) {
     } catch (err: any) {
       console.error("Erro ao gerar docx:", err);
       toast.error("Falha ao gerar arquivo .docx: " + (err.message || "Erro desconhecido"));
+    }
+  };
+
+  const handleLavrarAta = async (ata: AtaRow) => {
+    const confirmar = window.confirm(
+      `Deseja LAVRAR oficialmente a ata "${ata.titulo}"? Isso registrará o código de autenticidade digital e marcará a ata como oficial.`
+    );
+    if (!confirmar) return;
+
+    try {
+      const hash = await gerarHashAutenticidade(ata.conteudo || ata.titulo);
+      const ano = ata.dados_json?.dataReuniao
+        ? parseInt(String(ata.dados_json.dataReuniao).split("-")[0], 10)
+        : new Date(ata.created_at).getFullYear();
+
+      const maxNum = atas
+        .filter((a) => (a.ano_ata || new Date(a.created_at).getFullYear()) === ano)
+        .reduce((acc, a) => Math.max(acc, a.numero_ata || 0), 0);
+      const numero = ata.numero_ata || maxNum + 1;
+
+      const { error } = await supabase
+        .from("atas")
+        .update({
+          status: "lavrada",
+          numero_ata: numero,
+          ano_ata: ano,
+          hash_integridade: hash,
+          lavrada_em: new Date().toISOString(),
+        } as Record<string, unknown>)
+        .eq("id", ata.id);
+
+      if (error) {
+        toast.warning("Lavratura registrada localmente; execute a migration cartorial no Supabase para persistir no banco.");
+      } else {
+        toast.success(`Ata lavrada oficialmente como Nº ${formatarNumeroAta(numero, ano)}!`);
+      }
+
+      setAtas((prev) =>
+        prev.map((item) =>
+          item.id === ata.id
+            ? { ...item, status: "lavrada", numero_ata: numero, ano_ata: ano, hash_integridade: hash }
+            : item
+        )
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Erro desconhecido";
+      toast.error("Erro ao lavrar ata: " + msg);
     }
   };
 
@@ -290,6 +347,34 @@ const gerarLivroAtas = async () => {
     ? `<img src="${churchInfo.logo_url}" alt="Logo" style="max-height: 120px; max-width: 250px; margin-bottom: 40px;" />` 
     : '';
 
+  const termoAberturaHtml = `
+    <div class="ata-page" style="page-break-after: always; display: flex; flex-direction: column; justify-content: center; min-height: 85vh;">
+      <h2 style="font-size: 16pt; font-weight: bold; text-transform: uppercase; margin-bottom: 30px; text-align: center;">TERMO DE ABERTURA</h2>
+      <p style="font-size: 13pt; line-height: 1.8;">
+        Contém este <strong>Livro de Atas</strong> as atas oficiais das Assembleias da <strong>${churchNome}</strong>,
+        referentes ao exercício de <strong>${anoAtual}</strong>, devidamente numeradas e conferidas pela Secretaria Oficial
+        para registro fiel das deliberações eclesiásticas e administrativas.
+      </p>
+      <p style="font-size: 12pt; margin-top: 40px; text-indent: 0; text-align: right;">
+        ${store.churchInfo?.cidade ? `${store.churchInfo.cidade} - ${store.churchInfo.estado || "RJ"}, ` : ""}${new Date().toLocaleDateString("pt-BR")}.
+      </p>
+    </div>
+  `;
+
+  const termoEncerramentoHtml = `
+    <div class="ata-page" style="page-break-before: always; display: flex; flex-direction: column; justify-content: center; min-height: 85vh;">
+      <h2 style="font-size: 16pt; font-weight: bold; text-transform: uppercase; margin-bottom: 30px; text-align: center;">TERMO DE ENCERRAMENTO</h2>
+      <p style="font-size: 13pt; line-height: 1.8;">
+        Nada mais havendo a registrar neste volume referente ao exercício de <strong>${anoAtual}</strong>,
+        encerra-se o presente <strong>Livro de Atas</strong> da <strong>${churchNome}</strong>, contendo
+        <strong>${selecionadas.length}</strong> ata(s) oficial(is) devidamente lavrada(s) e conferida(s).
+      </p>
+      <p style="font-size: 12pt; margin-top: 40px; text-indent: 0; text-align: right;">
+        ${store.churchInfo?.cidade ? `${store.churchInfo.cidade} - ${store.churchInfo.estado || "RJ"}, ` : ""}${new Date().toLocaleDateString("pt-BR")}.
+      </p>
+    </div>
+  `;
+
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -313,7 +398,9 @@ const gerarLivroAtas = async () => {
     <p style="font-size:14pt; margin-top:50px;">Registro Oficial de Assembleias</p>
     <p style="font-size:14pt; margin-top:20px;">Volume ${anoAtual}</p>
   </div>
+  ${termoAberturaHtml}
   ${atasHtml}
+  ${termoEncerramentoHtml}
 </body>
 </html>`;
 
@@ -460,7 +547,23 @@ const gerarLivroAtas = async () => {
                   />
                 )}
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold text-foreground truncate">{ata.titulo}</h3>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-semibold text-foreground truncate">{ata.titulo}</h3>
+                    {ata.numero_ata && (
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                        Nº {formatarNumeroAta(ata.numero_ata, ata.ano_ata)}
+                      </span>
+                    )}
+                    {ata.status === "lavrada" ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        <Lock className="w-2.5 h-2.5" /> Lavrada
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                        Rascunho
+                      </span>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3 text-primary" />
@@ -559,6 +662,18 @@ const gerarLivroAtas = async () => {
                 <Button size="sm" onClick={() => navigate(`/nova-ata?ata=${ata.id}`)} variant="secondary" className="gap-1">
                   <Eye className="w-3.5 h-3.5" /> Editar
                 </Button>
+
+                {(isAdmin || isMaster) && ata.status !== "lavrada" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleLavrarAta(ata)}
+                    className="gap-1 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                    title="Lavrar ata oficialmente e gerar código de autenticidade"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" /> Lavrar
+                  </Button>
+                )}
                 
                 {ata.fotosAssinaturaUrls && ata.fotosAssinaturaUrls.length > 0 ? (
                   <Dialog>
@@ -633,13 +748,13 @@ const gerarLivroAtas = async () => {
 
       <div className="grid md:grid-cols-2 gap-4 mt-6">
         {(isAdmin || isMaster) && (
-          <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 flex gap-4">
-            <div className="p-2 bg-indigo-100 rounded-full text-indigo-600 shrink-0 h-fit">
+          <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex gap-4">
+            <div className="p-2 bg-indigo-500/15 rounded-full text-indigo-600 dark:text-indigo-400 shrink-0 h-fit">
               <Book className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-indigo-800">Livro de Atas Anual</h4>
-              <p className="text-xs text-indigo-700 leading-relaxed mt-1">
+              <h4 className="font-bold text-sm text-indigo-900 dark:text-indigo-200">Livro de Atas Anual</h4>
+              <p className="text-xs text-indigo-800 dark:text-indigo-300 leading-relaxed mt-1">
                 Use o botão <strong>"Selecionar para Livro"</strong> para marcar as atas que deseja unir em um único arquivo. 
                 O sistema gerará automaticamente uma capa e organizará as páginas para impressão oficial.
               </p>
@@ -647,13 +762,13 @@ const gerarLivroAtas = async () => {
           </div>
         )}
 
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex gap-4">
-          <div className="p-2 bg-slate-200 rounded-full text-slate-600 shrink-0 h-fit">
+        <div className="p-4 rounded-2xl bg-muted/50 border flex gap-4">
+          <div className="p-2 bg-muted rounded-full text-muted-foreground shrink-0 h-fit">
             <Filter className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-slate-800">Busca Inteligente</h4>
-            <p className="text-xs text-slate-700 leading-relaxed mt-1">
+            <h4 className="font-bold text-sm text-foreground">Busca Inteligente</h4>
+            <p className="text-xs text-muted-foreground leading-relaxed mt-1">
               Você pode buscar por qualquer termo: nome de um membro presente, uma decisão específica ou a data da reunião. 
               O filtro de igrejas ajuda a organizar o histórico se você gerencia múltiplas unidades.
             </p>

@@ -52,11 +52,11 @@ export function NovidadesPage() {
         <div className="space-y-12 relative before:absolute before:left-[21px] before:top-2 before:bottom-2 before:w-[2px] before:bg-primary/10">
           {news.map((item) => (
             <div key={item.id} className="relative pl-12 group">
-              <div className="absolute left-0 top-0 w-[44px] h-[44px] rounded-2xl bg-white border-2 border-primary/20 flex items-center justify-center z-10 group-hover:scale-110 transition-transform shadow-sm">
+              <div className="absolute left-0 top-0 w-[44px] h-[44px] rounded-2xl bg-card border-2 border-primary/20 flex items-center justify-center z-10 group-hover:scale-110 transition-transform shadow-sm">
                 {getIcon(item.type)}
               </div>
               
-              <div className="section-card hover:border-primary/30 transition-all border-primary/10 bg-white">
+              <div className="section-card hover:border-primary/30 transition-all border-primary/10 bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                   <div className="flex items-center gap-3">
                     <span className="px-2 py-1 rounded-md bg-primary text-white text-[10px] font-black tracking-widest uppercase">

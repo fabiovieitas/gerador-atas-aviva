@@ -1,15 +1,13 @@
 import { Button } from "@/components/ui/button";
-import { Copy, Download, Pencil, Eye, RotateCcw, Bold, Italic, Underline as UnderlineIcon, AlignLeft, AlignCenter, AlignJustify, Minus, Plus, Undo2, Redo2, FileText, FileDown, Scale, Sparkles, Loader2 } from "lucide-react";
+import { Copy, Download, Pencil, Eye, RotateCcw, Bold, Italic, Underline as UnderlineIcon, AlignLeft, AlignCenter, AlignJustify, Minus, Plus, Undo2, Redo2, FileText, FileDown, Scale, Sparkles, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
-import html2pdf from 'html2pdf.js';
 import { exportarParaDocx } from '@/lib/docxExport';
 import { supabase } from '@/integrations/supabase/client';
 import { EstatutoSearchModal } from "./EstatutoSearchModal";
-import { getGroqApiKey } from "@/lib/aiConfig";
-
+import { callAiChatWithFallback } from "@/lib/aiConfig";
 
 interface SignatureData {
   secretarioNome: string;
@@ -34,20 +32,52 @@ interface Props {
   originalTexto?: string;
   signatureData?: SignatureData;
   churchInfo?: ChurchInfo | null;
+  dataReuniao?: string;
+  tipoAssembleia?: string;
+  membrosPresentes?: string[];
 }
 
-export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, churchInfo }: Props) {
+export function AtaEditor({ 
+  ataTexto, 
+  onUpdate, 
+  originalTexto, 
+  signatureData, 
+  churchInfo,
+  dataReuniao,
+  tipoAssembleia,
+  membrosPresentes
+}: Props) {
   const [editing, setEditing] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const [fontSize, setFontSize] = useState(13);
   const [houveEdicao, setHouveEdicao] = useState(false);
   const [isEstatutoModalOpen, setIsEstatutoModalOpen] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"salvo" | "salvando" | "idle">("idle");
 
-  // Sync content into the contentEditable div when switching to edit mode or when ataTexto changes externally
+  // Autosave resiliente com de-bounce e localStorage
+  useEffect(() => {
+    if (!ataTexto || !houveEdicao) return;
+
+    setAutoSaveStatus("salvando");
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem("aviva_ata_autosave_draft", JSON.stringify({
+          texto: ataTexto,
+          updatedAt: new Date().toISOString()
+        }));
+        setAutoSaveStatus("salvo");
+      } catch (e) {
+        console.error("Erro no autosave local:", e);
+      }
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [ataTexto, houveEdicao]);
+
+  // Sincroniza o conteúdo quando entra no modo edição ou ataTexto muda externamente
   useEffect(() => {
     if (editing && editorRef.current) {
-      // Only set if content differs (avoid cursor reset)
       const currentText = editorRef.current.innerText;
       if (currentText !== ataTexto) {
         editorRef.current.innerText = ataTexto;
@@ -62,7 +92,6 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
 
   const handleInput = useCallback(() => {
     if (editorRef.current) {
-      // Get the HTML content for rich formatting
       onUpdate(editorRef.current.innerText);
       setHouveEdicao(true);
     }
@@ -94,13 +123,11 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       
-      // Title line (ATA DE ASSEMBLEIA...)
       if (line.trim().startsWith('ATA DE ASSEMBLEIA') || line.trim().startsWith('ATA DA ASSEMBLEIA')) {
         htmlParts.push(`<p class="titulo">${line.trim()}</p>`);
         continue;
       }
       
-      // Signature placeholder
       if (line.trim() === '{{ASSINATURAS}}' && signatureData) {
         htmlParts.push(`
           <div class="assinaturas">
@@ -119,13 +146,11 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
         continue;
       }
       
-      // Empty lines
       if (!line.trim()) {
         htmlParts.push('<br/>');
         continue;
       }
       
-      // Regular paragraphs
       htmlParts.push(`<p>${line}</p>`);
     }
     
@@ -136,7 +161,9 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
     try {
       toast.info("Gerando documento Word (.docx)...");
       const raw = editing && editorRef.current ? editorRef.current.innerText : ataTexto;
-      const blob = await exportarParaDocx("Ata de Assembleia", raw, signatureData, churchInfo);
+      const blob = await exportarParaDocx("Ata de Assembleia", raw, signatureData, churchInfo, {
+        membrosPresentes,
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -145,7 +172,7 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
       URL.revokeObjectURL(url);
       toast.success("Ata baixada com sucesso no formato Word (.docx)!");
       setHouveEdicao(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Erro ao gerar docx:", err);
       toast.error("Falha ao gerar arquivo .docx");
     }
@@ -161,7 +188,6 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
     content.style.color = 'black';
     content.innerHTML = buildWordHtml();
 
-    // Estilo específico para PDF (remover indents em títulos e assinaturas)
     const style = document.createElement('style');
     style.innerHTML = `
       p { margin: 0; text-indent: 1.5cm; }
@@ -173,50 +199,48 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
     `;
     content.appendChild(style);
 
+    const filename = getNomeArquivoWord().replace(/\.docx?$/i, '.pdf');
+
     const opt = {
       margin: 0,
-      filename: getNomeArquivoWord().replace(/\.docx?$/i, '.pdf'),
+      filename: filename,
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
 
-    html2pdf().from(content).set(opt).toPdf().get('pdf').save().then(async (pdf: any) => {
-      // PDF gerado com sucesso
-      const pdfBlob = pdf.output('blob');
-      
-      // Link para download manual caso o save() falhe em algum navegador
-      const url = URL.createObjectURL(pdfBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = opt.filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      
-      toast.success("PDF baixado localmente!");
-      setHouveEdicao(false);
+    import('html2pdf.js').then((module) => {
+      const html2pdfLib = module.default || module;
+      html2pdfLib().from(content).set(opt).toPdf().get('pdf').then(async (pdf: { save: (name: string) => void; output: (type: 'blob') => Blob }) => {
+        // Realiza um único download invocando o save do jsPDF
+        pdf.save(filename);
+        toast.success("PDF baixado localmente!");
+        setHouveEdicao(false);
 
-      // Salvar na Nuvem (Supabase)
-      try {
-        const filePath = `${Date.now()}_${opt.filename}`;
-        toast.info("Salvando cópia na nuvem...");
-        const { error } = await supabase.storage.from('atas_pdfs').upload(filePath, pdfBlob, {
-          contentType: 'application/pdf',
-          upsert: true
-        });
-        
-        if (error) {
-          console.error("Supabase Upload Error:", error);
-          toast.warning("Ata baixada, mas não salva na nuvem. Verifique o banco de dados.");
-        } else {
-          toast.success("Cópia salva com sucesso no Supabase Storage!");
+        // Upload silencioso em background
+        try {
+          const pdfBlob = pdf.output('blob');
+          const filePath = `${Date.now()}_${filename}`;
+          const { error } = await supabase.storage.from('atas_pdfs').upload(filePath, pdfBlob, {
+            contentType: 'application/pdf',
+            upsert: true
+          });
+          
+          if (error) {
+            console.warn("Storage upload: falha silenciosa.", error.message);
+          } else {
+            console.log("Cópia de segurança salva na nuvem com sucesso.");
+          }
+        } catch (uploadErr) {
+          console.warn("Upload falhou em background:", uploadErr);
         }
-      } catch (err) {
+      }).catch((err: unknown) => {
         console.error(err);
-      }
-    }).catch((err: any) => {
-      console.error(err);
-      toast.error("Erro ao gerar PDF.");
+        toast.error("Erro ao gerar PDF.");
+      });
+    }).catch((err: unknown) => {
+      console.error("Falha ao carregar biblioteca de PDF:", err);
+      toast.error("Erro ao carregar módulo de PDF.");
     });
   };
 
@@ -224,17 +248,47 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
 
   const getNomeArquivoWord = () => {
     const raw = editing && editorRef.current ? editorRef.current.innerText : ataTexto;
-    const tituloMatch = raw.match(/ATA DE ASSEMBLEIA\s+([A-ZÀ-Ú]+)/i);
-    const tipo = tituloMatch?.[1] ? capitalize(tituloMatch[1]) : "Ordinária";
+    const tituloMatch = raw.match(/ATA DE ASSEMBLEIA\s+([A-ZÀ-Úa-zà-úç]+)/i);
+    const tipo = tipoAssembleia || (tituloMatch?.[1] ? capitalize(tituloMatch[1]) : "Ordinária");
 
-    const dataMatch = raw.match(/Aos\s+(\d{2})\s+de\s+([a-zà-úç]+)\s+de\s+(\d{4})/i);
+    // 1. Usar dataReuniao se disponível diretamente por props
+    if (dataReuniao) {
+      const partes = dataReuniao.split("-");
+      if (partes.length === 3) {
+        const ano = partes[0];
+        const mesIndex = parseInt(partes[1], 10) - 1;
+        const dia = partes[2];
+        const dataObjeto = new Date(parseInt(ano, 10), mesIndex, parseInt(dia, 10));
+        const mes = capitalize(dataObjeto.toLocaleDateString("pt-BR", { month: "long" }));
+        return `${dia} - Ata ${tipo} ${mes} de ${ano}.docx`;
+      }
+    }
+
+    // 2. Extrair data no formato numérico
+    const dataMatch = raw.match(/Aos?\s+(\d{1,2})\s+de\s+([a-zà-úç]+)\s+de\s+(\d{4})/i);
     if (dataMatch) {
-      const dia = dataMatch[1];
+      const dia = dataMatch[1].padStart(2, "0");
       const mes = capitalize(dataMatch[2]);
       const ano = dataMatch[3];
       return `${dia} - Ata ${tipo} ${mes} de ${ano}.docx`;
     }
 
+    // 3. Extrair por extenso
+    const mesesExtenso = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    for (const m of mesesExtenso) {
+      const regexMes = new RegExp(`mês de\\s+(${m})`, "i");
+      const matchMes = raw.match(regexMes);
+      if (matchMes) {
+        const mes = capitalize(matchMes[1]);
+        const regexAno = /ano de\s+(dois mil e\s+[a-zà-úç\s]+|\d{4})/i;
+        const matchAno = raw.match(regexAno);
+        const rawAno = matchAno?.[1]?.trim();
+        const ano = rawAno && /^\d{4}$/.test(rawAno) ? rawAno : String(new Date().getFullYear());
+        return `01 - Ata ${tipo} ${mes} de ${ano}.docx`;
+      }
+    }
+
+    // 4. Fallback final para data de hoje
     const hoje = new Date();
     const dia = String(hoje.getDate()).padStart(2, "0");
     const mes = hoje.toLocaleDateString("pt-BR", { month: "long" });
@@ -263,7 +317,7 @@ export function AtaEditor({ ataTexto, onUpdate, originalTexto, signatureData, ch
     }
 
     setIsAiLoading(true);
-    toast.info("Redigindo com IA Jurídica...");
+    toast.info("Redigindo com IA Eclesiástica...");
 
     const promptSistema = `Você é um secretário executivo eclesiástico e jurídico de alta precisão da Igreja Evangélica AVIVA.
 Sua missão é redigir ou aprimorar o texto de uma ata de assembleia com base nas informações/tópicos fornecidos.
@@ -273,86 +327,19 @@ Diretrizes:
 - Retorne APENAS o texto corrido e formal para inserção direta na ata, sem introduções, cumprimentos ou explicações.`;
 
     try {
-      let aiText = "";
-      const freeLlmUrl = import.meta.env.VITE_FREELLMAPI_URL || "http://127.0.0.1:3001/v1";
-      const freeLlmKey = import.meta.env.VITE_FREELLMAPI_KEY || "freellmapi-0af93b3a0e1cbe45a5785fd84071080555fc11b147d6f7f2";
-
-      // 1. Tenta via FreeLLMAPI (R$ 0 - Claude 3.5 Sonnet / Qwen / Auto)
-      try {
-        const resFree = await fetch(`${freeLlmUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${freeLlmKey}`
-          },
-          body: JSON.stringify({
-            model: "claude-sonnet-4-5",
-            messages: [
-              { role: "system", content: promptSistema },
-              { role: "user", content: `Estruture formalmente para a ata os seguintes tópicos:\n\n${textoParaMelhorar}` }
-            ],
-            temperature: 0.2
-          })
-        });
-
-        if (resFree.ok) {
-          const dataFree = await resFree.json();
-          aiText = dataFree.choices?.[0]?.message?.content?.trim() || "";
+      const aiText = await callAiChatWithFallback(
+        [
+          { role: "system", content: promptSistema },
+          { role: "user", content: `Estruture formalmente para a ata os seguintes tópicos:\n\n${textoParaMelhorar}` }
+        ],
+        {
+          temperature: 0.2,
+          geminiApiKey: churchInfo?.gemini_api_key
         }
-      } catch (errFree) {
-        console.warn("FreeLLMAPI indisponível, verificando fallback:", errFree);
-      }
-
-      // 2. Fallback Groq (HTTPS nativo direto na nuvem)
-      if (!aiText) {
-        try {
-          const groqKey = getGroqApiKey();
-          const resGroq = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${groqKey}`,
-            },
-            body: JSON.stringify({
-              model: "qwen/qwen3.8-27b",
-              messages: [
-                { role: "system", content: promptSistema },
-                { role: "user", content: `Estruture formalmente para a ata os seguintes tópicos:\n\n${textoParaMelhorar}` },
-              ],
-              temperature: 0.2,
-              max_tokens: 700,
-            }),
-          });
-          if (resGroq.ok) {
-            const dataGroq = await resGroq.json();
-            aiText = dataGroq.choices?.[0]?.message?.content?.trim() || "";
-          }
-        } catch (errGroq) {
-          console.warn("Groq fallback acionado no editor:", errGroq);
-        }
-      }
-
-      // 3. Fallback caso exista chave do Gemini configurada na igreja
-      if (!aiText && churchInfo?.gemini_api_key) {
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${churchInfo.gemini_api_key}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{
-              parts: [{
-                text: `${promptSistema}\n\nTópicos:\n"${textoParaMelhorar}"`
-              }]
-            }]
-          })
-        });
-
-        const data = await response.json();
-        if (data.error) throw new Error(data.error.message || "Erro no Google Gemini");
-        aiText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-      }
+      );
 
       if (!aiText) {
-        throw new Error("Não foi possível conectar ao FreeLLMAPI nem ao Gemini de contingência.");
+        throw new Error("Não foi possível conectar ao provedor de IA.");
       }
 
       if (selection) {
@@ -365,9 +352,10 @@ Diretrizes:
         }
       }
       toast.success("Texto formatado pela IA com sucesso!");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(`Erro: ${err.message || "Falha na conexão com a IA"}`);
+      const msg = err instanceof Error ? err.message : "Falha na conexão com a IA";
+      toast.error(`Erro: ${msg}`);
     } finally {
       setIsAiLoading(false);
     }
@@ -381,7 +369,7 @@ Diretrizes:
     }
   };
 
-  const ToolbarButton = ({ icon: Icon, label, onClick, className = "" }: { icon: any; label: string; onClick: () => void; className?: string }) => (
+  const ToolbarButton = ({ icon: Icon, label, onClick, className = "" }: { icon: React.ComponentType<{ className?: string }>; label: string; onClick: () => void; className?: string }) => (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
@@ -399,10 +387,22 @@ Diretrizes:
   return (
     <div className="section-card">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h2 className="section-title mb-0 pb-0 border-b-0 flex items-center gap-2">
-          {editing ? <Pencil className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-          {editing ? 'Editor da Ata' : 'Pré-visualização da Ata'}
-        </h2>
+        <div className="flex items-center gap-3">
+          <h2 className="section-title mb-0 pb-0 border-b-0 flex items-center gap-2">
+            {editing ? <Pencil className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+            {editing ? 'Editor da Ata' : 'Pré-visualização da Ata'}
+          </h2>
+          {autoSaveStatus === "salvando" && (
+            <span className="text-xs text-amber-500 font-medium flex items-center gap-1">
+              <Loader2 className="w-3 h-3 animate-spin" /> Salvando rascunho...
+            </span>
+          )}
+          {autoSaveStatus === "salvo" && (
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+              <Save className="w-3 h-3" /> Rascunho salvo
+            </span>
+          )}
+        </div>
         {ataTexto && (
           <div className="flex gap-2 flex-wrap">
             <Button
@@ -438,7 +438,7 @@ Diretrizes:
         )}
       </div>
 
-      {/* Toolbar - visible only in edit mode */}
+      {/* Toolbar - visível apenas em modo edição */}
       {editing && ataTexto && (
         <TooltipProvider delayDuration={300}>
           <div className="flex items-center gap-0.5 p-2 mb-3 rounded-lg border bg-muted/30 flex-wrap">

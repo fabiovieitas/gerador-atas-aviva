@@ -33,7 +33,8 @@ export class ErrorBoundary extends Component<Props, State> {
     try {
       localStorage.removeItem("ataFormData");
       localStorage.removeItem("aviva_draft");
-    } catch {}
+      localStorage.removeItem("aviva_ata_autosave_draft");
+    } catch { /* ignorado intencionalmente */ }
     window.location.href = "/";
   };
 

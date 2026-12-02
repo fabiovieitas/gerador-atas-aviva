@@ -11,22 +11,30 @@ interface ChurchInfo {
   nome?: string;
   cidade?: string;
   estado?: string;
+  cnpj?: string;
+}
+
+interface DocxExportOptions {
+  numeroAtaFormatado?: string;
+  hashAutenticidade?: string;
+  membrosPresentes?: string[];
 }
 
 export async function exportarParaDocx(
-  titulo: string,
+  _titulo: string,
   textoAta: string,
   signatures: SignatureData,
-  churchInfo?: ChurchInfo | null
+  churchInfo?: ChurchInfo | null,
+  options?: DocxExportOptions
 ): Promise<Blob> {
   const paragraphs: Paragraph[] = [];
 
-  // 1. Cabeçalho da Igreja
+  // 1. Cabeçalho Timbrado da Igreja
   if (churchInfo?.nome) {
     paragraphs.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: { after: 120 },
+        spacing: { after: 60 },
         children: [
           new TextRun({
             text: churchInfo.nome.toUpperCase(),
@@ -38,16 +46,20 @@ export async function exportarParaDocx(
       })
     );
 
-    if (churchInfo.cidade) {
+    const subInfo: string[] = [];
+    if (churchInfo.cnpj) subInfo.push(`CNPJ: ${churchInfo.cnpj}`);
+    if (churchInfo.cidade) subInfo.push(`${churchInfo.cidade} - ${churchInfo.estado || "RJ"}`);
+
+    if (subInfo.length > 0) {
       paragraphs.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { after: 240 },
+          spacing: { after: 180 },
           children: [
             new TextRun({
-              text: `${churchInfo.cidade} - ${churchInfo.estado || "RJ"}`,
+              text: subInfo.join("  •  "),
               italics: true,
-              size: 20, // 10pt
+              size: 19, // 9.5pt
               font: "Calibri",
               color: "555555",
             }),
@@ -55,6 +67,24 @@ export async function exportarParaDocx(
         })
       );
     }
+  }
+
+  if (options?.numeroAtaFormatado) {
+    paragraphs.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 80, after: 160 },
+        children: [
+          new TextRun({
+            text: `ATA Nº ${options.numeroAtaFormatado}`,
+            bold: true,
+            size: 22,
+            font: "Calibri",
+            color: "2B5B63",
+          }),
+        ],
+      })
+    );
   }
 
   // 2. Parágrafos do texto da ata
@@ -188,6 +218,55 @@ export async function exportarParaDocx(
       ],
     })
   );
+
+  // 6. Lista Nominal de Membros Presentes (opcional)
+  if (options?.membrosPresentes && options.membrosPresentes.length > 0) {
+    const ordenados = [...options.membrosPresentes].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    paragraphs.push(
+      new Paragraph({
+        spacing: { before: 300, after: 100 },
+        children: [
+          new TextRun({
+            text: `LISTA NOMINAL DE MEMBROS PRESENTES (${ordenados.length})`,
+            bold: true,
+            size: 20,
+            font: "Calibri",
+          }),
+        ],
+      }),
+      new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { after: 200 },
+        children: [
+          new TextRun({
+            text: ordenados.join("; ") + ".",
+            size: 19,
+            font: "Calibri",
+            color: "333333",
+          }),
+        ],
+      })
+    );
+  }
+
+  // 7. Código Verificador de Autenticidade
+  if (options?.hashAutenticidade) {
+    paragraphs.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 240, after: 60 },
+        children: [
+          new TextRun({
+            text: `Autenticidade Digital: ${options.hashAutenticidade} • Documento oficial registrado no Sistema de Atas da Igreja Evangélica AVIVA`,
+            size: 16,
+            font: "Calibri",
+            color: "666666",
+            italics: true,
+          }),
+        ],
+      })
+    );
+  }
 
   // Criação do documento DOCX
   const doc = new Document({

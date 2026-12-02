@@ -16,6 +16,8 @@ import { PresencaQR } from "@/components/PresencaQR";
 import { QuorumAdvisor } from "@/components/QuorumAdvisor";
 import { AudioMeetingRecorder } from "@/components/AudioMeetingRecorder";
 import { useAuth } from "@/hooks/useAuth";
+import { AVIVA_TEMPLATES, aplicarModeloAVIVA } from "@/lib/cartorial";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Props {
   store: ReturnType<typeof useAtaStore>;
@@ -227,12 +229,36 @@ export function NovaAtaPage({ store }: Props) {
             <Eraser className="w-4 h-4" /> Limpar
           </Button>
           <AudioMeetingRecorder churchId={store.selectedChurchId || undefined} onApplyToAta={handleApplyAudio} />
+          <Select
+            value=""
+            onValueChange={(templateId) => {
+              const tpl = AVIVA_TEMPLATES.find((t) => t.id === templateId);
+              if (!tpl) return;
+              const updated = aplicarModeloAVIVA(store.formData, tpl);
+              store.updateField("tipoAssembleia", updated.tipoAssembleia);
+              store.updateField("assuntosPrincipais", updated.assuntosPrincipais);
+              store.updateField("tags", updated.tags);
+              store.updateField("deliberacoes", updated.deliberacoes);
+              toast.success(`Modelo "${tpl.nome}" aplicado!`);
+            }}
+          >
+            <SelectTrigger className="w-[200px] h-10 text-xs font-medium border-primary/30">
+              <SelectValue placeholder="Modelos AVIVA..." />
+            </SelectTrigger>
+            <SelectContent>
+              {AVIVA_TEMPLATES.map((tpl) => (
+                <SelectItem key={tpl.id} value={tpl.id}>
+                  {tpl.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {typeof store.currentAtaId === 'string' && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 animate-in fade-in zoom-in duration-300">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 animate-in fade-in zoom-in duration-300">
             <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-            <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">Editando Ata Existente</span>
+            <span className="text-xs font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">Editando Ata Existente</span>
           </div>
         )}
       </div>
@@ -447,6 +473,9 @@ export function NovaAtaPage({ store }: Props) {
         originalTexto={originalTexto}
         signatureData={signatureData}
         churchInfo={store.churchInfo}
+        dataReuniao={store.formData.dataReuniao}
+        tipoAssembleia={store.formData.tipoAssembleia}
+        membrosPresentes={store.membrosPresentes}
         />
       </div>
     </div>

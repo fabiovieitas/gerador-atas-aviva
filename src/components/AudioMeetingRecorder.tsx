@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { getGroqApiKey } from "@/lib/aiConfig";
+import { transcribeAudioWithFallback, callAiChatWithFallback, getUserGroqApiKey } from "@/lib/aiConfig";
 
 export const detectHeuristicTags = (text: string): string[] => {
   if (!text) return [];
@@ -76,8 +76,8 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const [isTranscribingWhisper, setIsTranscribingWhisper] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [groqKey, setGroqKey] = useState<string>(() => getGroqApiKey());
-  const [aiExtractedData, setAiExtractedData] = useState<any>(null);
+  const [groqKey, setGroqKey] = useState<string>(() => getUserGroqApiKey());
+  const [aiExtractedData, setAiExtractedData] = useState<Record<string, unknown> | null>(null);
   const [showGroqModal, setShowGroqModal] = useState(false);
 
   const recognitionRef = useRef<any>(null);
@@ -97,7 +97,7 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
 
   // Cronômetro da gravação
   useEffect(() => {
-    let timer: any;
+    let timer: NodeJS.Timeout;
     if (isRecording) {
       timer = setInterval(() => {
         setRecordingSeconds((prev) => prev + 1);
@@ -127,7 +127,9 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
     if (audioContextRef.current) {
       try {
         audioContextRef.current.close();
-      } catch {}
+      } catch {
+        /* ignorado intencionalmente */
+      }
       audioContextRef.current = null;
     }
     if (recognitionRef.current) {
@@ -135,13 +137,17 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
         recognitionRef.current.onend = null;
         recognitionRef.current.onerror = null;
         recognitionRef.current.stop();
-      } catch {}
+      } catch {
+        /* ignorado intencionalmente */
+      }
       recognitionRef.current = null;
     }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       try {
         mediaRecorderRef.current.stop();
-      } catch {}
+      } catch {
+        /* ignorado intencionalmente */
+      }
     }
     if (audioStreamRef.current) {
       audioStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -150,7 +156,7 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
     setAudioLevel(0);
   };
 
-  // Transcrição de áudio via Groq Whisper Turbo (99.8% de precisão e retorno em sub-segundo)
+  // Transcrição de áudio via Whisper centralizado (fallback automático)
   const transcribeBlobWithWhisper = async (blob: Blob) => {
     if (!blob || blob.size === 0) return;
 
@@ -158,29 +164,11 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
       setIsTranscribingWhisper(true);
       toast.info("Processando transcrição de alta precisão com Whisper Turbo...");
 
-      const activeKey = groqKey || getGroqApiKey();
-      const formData = new FormData();
-      formData.append("file", blob, "gravacao_assembleia.webm");
-      formData.append("model", "whisper-large-v3-turbo");
-      formData.append("language", "pt");
-      formData.append("response_format", "json");
+      const file = new File([blob], "gravacao_assembleia.webm", { type: blob.type || "audio/webm" });
+      const transcribedText = await transcribeAudioWithFallback(file);
 
-      const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${activeKey}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => ({}));
-        throw new Error(errJson.error?.message || "Erro no serviço Whisper");
-      }
-
-      const data = await response.json();
-      if (data.text && data.text.trim()) {
-        const transcribed = data.text.trim();
+      if (transcribedText && transcribedText.trim()) {
+        const transcribed = transcribedText.trim();
         setTranscript((prev) => {
           if (!prev.trim()) return transcribed;
           return `${prev.trim()}\n\n${transcribed}`;
@@ -208,7 +196,9 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
           recognitionRef.current.onend = null;
           recognitionRef.current.onerror = null;
           recognitionRef.current.stop();
-        } catch {}
+        } catch {
+          /* ignorado intencionalmente */
+        }
         recognitionRef.current = null;
       }
 
@@ -220,7 +210,9 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
       if (audioContextRef.current) {
         try {
           audioContextRef.current.close();
-        } catch {}
+        } catch {
+          /* ignorado intencionalmente */
+        }
         audioContextRef.current = null;
       }
       setAudioLevel(0);
@@ -346,10 +338,6 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
 
         recognition.onerror = (event: any) => {
           console.warn("SpeechRecognition aviso:", event.error);
-          if (event.error === "network") {
-            // Em caso de restrição do Google Speech na rede, avisa suavemente que o Whisper cuidará da transcrição
-            console.info("Reconhecimento do Google indisponível na rede. Whisper Turbo ativado em contingência.");
-          }
         };
 
         recognition.onend = () => {
@@ -357,7 +345,9 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
           if (isRecordingRef.current && recognitionRef.current) {
             try {
               recognition.start();
-            } catch {}
+            } catch {
+              /* ignorado intencionalmente */
+            }
           }
         };
 
@@ -404,12 +394,37 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
     toast.success(`Download do áudio concluído: ${fileName}`);
   };
 
-  // Salvar áudio na nuvem do Supabase (Documentos Oficiais) para servir de testemunho jurídico
+  // Salvar áudio na nuvem do Supabase (Documentos Oficiais) com validação robusta de churchId
   const handleSaveAudioToCloud = async () => {
     if (!recordedAudioBlob) {
       toast.error("Nenhum áudio disponível para salvar.");
       return;
     }
+
+    let targetChurchId = churchId;
+    if (!targetChurchId) {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("church_id")
+            .eq("id", user.id)
+            .single();
+          if (profile && profile.church_id) {
+            targetChurchId = profile.church_id;
+          }
+        }
+      } catch {
+        /* ignorado intencionalmente */
+      }
+    }
+
+    if (!targetChurchId) {
+      toast.error("ID da igreja não encontrado. Selecione ou vincule uma igreja antes de salvar o documento.");
+      return;
+    }
+
     try {
       setIsSavingCloud(true);
       toast.info("Enviando gravação para o Acervo Oficial da Igreja no Supabase...");
@@ -433,8 +448,6 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
         .from("official_docs")
         .getPublicUrl(filePath);
 
-      const targetChurchId = churchId || "a0000000-0000-0000-0000-000000000001";
-
       const { error: dbError } = await (supabase.from("official_documents") as any).insert({
         church_id: targetChurchId,
         title: `Gravação de Áudio da Assembleia (${new Date().toLocaleDateString("pt-BR")})`,
@@ -454,38 +467,18 @@ export function AudioMeetingRecorder({ churchId, onApplyToAta }: Props) {
     }
   };
 
-  // Upload de arquivo de áudio externo para Groq Whisper
+  // Upload de arquivo de áudio externo usando transcribeAudioWithFallback
   const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setIsUploading(true);
-    toast.info("Transcrevendo áudio via Groq Whisper Turbo...");
-
-    const activeKey = groqKey || getGroqApiKey();
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("model", "whisper-large-v3-turbo");
-    formData.append("language", "pt");
-    formData.append("response_format", "json");
+    toast.info("Transcrevendo áudio via Whisper Turbo...");
 
     try {
-      const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${activeKey}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error?.message || "Erro ao transcrever áudio");
-      }
-
-      const data = await response.json();
-      if (data.text) {
-        setTranscript((prev) => (prev ? prev + "\n\n" : "") + data.text.trim());
+      const transcribedText = await transcribeAudioWithFallback(file);
+      if (transcribedText) {
+        setTranscript((prev) => (prev ? prev + "\n\n" : "") + transcribedText.trim());
         toast.success("Áudio transcrito com sucesso pelo Whisper Turbo!");
       }
     } catch (err: any) {
@@ -549,72 +542,24 @@ ${transcript.slice(0, 6000)}
 
     let parsed: any = null;
 
-    // 1. TIER 1: Groq com Qwen 27B de alta precisão (funciona em produção, mobile e Vercel via HTTPS direto)
+    // 1. TENTATIVA COM callAiChatWithFallback
     try {
-      const activeGroqKey = groqKey || getGroqApiKey();
-      const resGroq = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${activeGroqKey}`,
-        },
-        body: JSON.stringify({
-          model: "qwen/qwen3.8-27b",
-          messages: [
-            { role: "system", content: "Você é um assistente que responde apenas em formato JSON válido." },
-            { role: "user", content: prompt },
-          ],
-          temperature: 0.1,
-          max_tokens: 700,
-        }),
+      const aiResponse = await callAiChatWithFallback({
+        messages: [
+          { role: "system", content: "Você é um assistente que responde apenas em formato JSON válido." },
+          { role: "user", content: prompt },
+        ],
+        temperature: 0.1,
+        maxTokens: 700,
       });
-
-      if (resGroq.ok) {
-        const dataGroq = await resGroq.json();
-        const content = dataGroq.choices?.[0]?.message?.content;
-        if (content) {
-          parsed = extractJSON(content);
-        }
+      if (aiResponse) {
+        parsed = extractJSON(aiResponse);
       }
-    } catch (errGroq) {
-      console.warn("Groq falhou em processarComIA:", errGroq);
+    } catch (errAi) {
+      console.warn("callAiChatWithFallback falhou em processarComIA:", errAi);
     }
 
-    // 2. TIER 2: FreeLLMAPI Local (se localhost ou HTTP)
-    if (!parsed) {
-      try {
-        const freeLlmUrl = import.meta.env.VITE_FREELLMAPI_URL || "http://127.0.0.1:3001/v1";
-        const freeLlmKey = import.meta.env.VITE_FREELLMAPI_KEY || "freellmapi-0af93b3a0e1cbe45a5785fd84071080555fc11b147d6f7f2";
-
-        const response = await fetch(`${freeLlmUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${freeLlmKey}`,
-          },
-          body: JSON.stringify({
-            model: "claude-sonnet-4-5",
-            messages: [
-              { role: "system", content: "Você é um assistente que responde apenas em formato JSON válido." },
-              { role: "user", content: prompt },
-            ],
-            temperature: 0.1,
-          }),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          const content = data.choices?.[0]?.message?.content;
-          if (content) {
-            parsed = extractJSON(content);
-          }
-        }
-      } catch (errFree) {
-        console.warn("FreeLLMAPI indisponível ou bloqueado por Mixed Content:", errFree);
-      }
-    }
-
-    // 3. TIER 3: Extrator Heurístico Local (contingência total garantida)
+    // 2. TIER 3: Extrator Heurístico Local (contingência total garantida caso a IA falhe)
     if (!parsed) {
       const sentencas = transcript.split(/[.\n]+/).map((s) => s.trim()).filter((s) => s.length > 5);
       const resumo = sentencas.slice(0, 3).join(". ") + ".";
@@ -651,10 +596,10 @@ ${transcript.slice(0, 6000)}
     if (!aiExtractedData) return;
 
     onApplyToAta({
-      assuntosPrincipais: aiExtractedData.assuntosPrincipais,
+      assuntosPrincipais: aiExtractedData.assuntosPrincipais as string | undefined,
       deliberacoes: Array.isArray(aiExtractedData.deliberacoes) ? aiExtractedData.deliberacoes : [],
-      palavraInicial: aiExtractedData.palavraInicial,
-      textoCorrido: aiExtractedData.textoParagrafo,
+      palavraInicial: aiExtractedData.palavraInicial as string | undefined,
+      textoCorrido: aiExtractedData.textoParagrafo as string | undefined,
       tags: Array.isArray(aiExtractedData.tags) ? aiExtractedData.tags : [],
     });
 
@@ -849,7 +794,7 @@ ${transcript.slice(0, 6000)}
                 <div className="space-y-1 text-xs">
                   <span className="font-bold text-emerald-900 dark:text-emerald-200 uppercase text-[10px]">Assuntos Principais:</span>
                   <p className="p-2.5 rounded-lg bg-background border text-xs text-foreground leading-relaxed">
-                    {aiExtractedData.assuntosPrincipais}
+                    {String(aiExtractedData.assuntosPrincipais)}
                   </p>
                 </div>
               )}
@@ -858,18 +803,18 @@ ${transcript.slice(0, 6000)}
                 <div className="space-y-1 text-xs">
                   <span className="font-bold text-emerald-900 dark:text-emerald-200 uppercase text-[10px]">Palavra Inicial / Pastoral:</span>
                   <p className="p-2 rounded-lg bg-background border text-xs text-foreground">
-                    {aiExtractedData.palavraInicial}
+                    {String(aiExtractedData.palavraInicial)}
                   </p>
                 </div>
               )}
 
-              {aiExtractedData.deliberacoes && aiExtractedData.deliberacoes.length > 0 && (
+              {aiExtractedData.deliberacoes && Array.isArray(aiExtractedData.deliberacoes) && aiExtractedData.deliberacoes.length > 0 && (
                 <div className="space-y-1 text-xs">
                   <span className="font-bold text-emerald-900 dark:text-emerald-200 uppercase text-[10px]">
-                    Deliberações Identificadas ({aiExtractedData.deliberacoes.length}):
+                    Deliberações Identificadas ({(aiExtractedData.deliberacoes as string[]).length}):
                   </span>
                   <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                    {aiExtractedData.deliberacoes.map((delib: string, i: number) => (
+                    {(aiExtractedData.deliberacoes as string[]).map((delib: string, i: number) => (
                       <div key={i} className="p-2 rounded-lg bg-background border text-xs flex items-start gap-2">
                         <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
                           {i + 1}
@@ -884,10 +829,10 @@ ${transcript.slice(0, 6000)}
               {Array.isArray(aiExtractedData.tags) && aiExtractedData.tags.length > 0 && (
                 <div className="space-y-1 text-xs">
                   <span className="font-bold text-emerald-900 dark:text-emerald-200 uppercase text-[10px]">
-                    Palavras-chave e Tags Identificadas ({aiExtractedData.tags.length}):
+                    Palavras-chave e Tags Identificadas ({(aiExtractedData.tags as string[]).length}):
                   </span>
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {aiExtractedData.tags.map((tg: string, i: number) => (
+                    {(aiExtractedData.tags as string[]).map((tg: string, i: number) => (
                       <Badge key={i} variant="secondary" className="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 text-[11px] px-2 py-0.5">
                         #{tg}
                       </Badge>
@@ -900,7 +845,7 @@ ${transcript.slice(0, 6000)}
                 <div className="space-y-1 text-xs">
                   <span className="font-bold text-emerald-900 dark:text-emerald-200 uppercase text-[10px]">Texto Formal para o Corpo da Ata:</span>
                   <p className="p-2.5 rounded-lg bg-background border text-[11px] leading-relaxed max-h-28 overflow-y-auto text-foreground font-serif">
-                    {aiExtractedData.textoParagrafo}
+                    {String(aiExtractedData.textoParagrafo)}
                   </p>
                 </div>
               )}

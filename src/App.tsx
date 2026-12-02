@@ -12,7 +12,7 @@ const queryClient = new QueryClient();
 
 const App = () => (
   <ErrorBoundary>
-    <ThemeProvider defaultTheme="light" storageKey="aviva-theme">
+    <ThemeProvider defaultTheme="aviva" storageKey="aviva-theme">
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <Toaster />

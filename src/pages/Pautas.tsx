@@ -34,18 +34,22 @@ export function PautasPage({ store }: Props) {
   const [local, setLocal] = useState("");
   const [itens, setItens] = useState<string[]>([""]);
 
+  const activeChurchId = store.selectedChurchId && store.selectedChurchId !== 'all' 
+    ? store.selectedChurchId 
+    : profile?.church_id;
+
   useEffect(() => {
     fetchPautas();
-  }, [profile?.church_id]);
+  }, [activeChurchId]);
 
   const fetchPautas = async () => {
-    if (!profile?.church_id) return;
+    if (!activeChurchId) return;
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from("pautas")
         .select("*")
-        .eq("church_id", profile.church_id)
+        .eq("church_id", activeChurchId)
         .order("data_prevista", { ascending: true });
 
       if (error) throw error;
@@ -75,13 +79,18 @@ export function PautasPage({ store }: Props) {
       return;
     }
 
+    if (!activeChurchId) {
+      toast.error("Selecione uma igreja válida.");
+      return;
+    }
+
     try {
       const { error } = await supabase.from("pautas").insert({
         titulo,
         data_prevista: data,
         local_sugerido: local,
         itens: itens.filter(i => i.trim() !== ""),
-        church_id: profile?.church_id,
+        church_id: activeChurchId,
         created_by: profile?.user_id
       });
 
@@ -111,25 +120,18 @@ export function PautasPage({ store }: Props) {
   };
 
   const handleGerarAta = (pauta: Pauta) => {
-    // Carregar dados na store
-    store.limparFormulario();
-    store.updateField("dataReuniao", pauta.data_prevista);
-    store.updateField("localReuniao", pauta.local_sugerido);
-    store.updateField("assuntosPrincipais", pauta.titulo);
-    
-    // Adicionar itens como deliberações iniciais
-    pauta.itens.forEach(item => {
-      const id = Date.now().toString() + Math.random();
-      // Usando a função do store para adicionar deliberação
-      // Como não temos um "addWithText", vamos adicionar e depois atualizar o último
-      store.addDeliberacao();
-    });
-
-    // Nota: Como o store é assíncrono no state, vamos fazer um ajuste no useAtaStore depois 
-    // para facilitar esse carregamento direto.
-    
+    store.carregarDePauta(pauta);
     navigate("/nova-ata");
     toast.success("Pauta carregada na Nova Ata!");
+  };
+
+  const escapeHtml = (str: string) => {
+    if (!str) return "";
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   };
 
   const handleImprimirPauta = (pauta: Pauta) => {
@@ -138,7 +140,7 @@ export function PautasPage({ store }: Props) {
     win.document.write(`
       <html>
         <head>
-          <title>Pauta de Reunião - ${pauta.titulo}</title>
+          <title>Pauta de Reunião - ${escapeHtml(pauta.titulo)}</title>
           <style>
             body { font-family: sans-serif; padding: 40px; color: #333; }
             h1 { color: #1e40af; border-bottom: 2px solid #1e40af; padding-bottom: 10px; }
@@ -149,16 +151,16 @@ export function PautasPage({ store }: Props) {
         </head>
         <body>
           <h1>Pauta de Reunião</h1>
-          <div className="info">
-            <strong>Assunto:</strong> ${pauta.titulo}<br>
+          <div class="info">
+            <strong>Assunto:</strong> ${escapeHtml(pauta.titulo)}<br>
             <strong>Data:</strong> ${new Date(pauta.data_prevista).toLocaleDateString('pt-BR')}<br>
-            <strong>Local:</strong> ${pauta.local_sugerido || '—'}
+            <strong>Local:</strong> ${escapeHtml(pauta.local_sugerido || '—')}
           </div>
           <h3>Assuntos a serem tratados:</h3>
           ${pauta.itens.map(item => `
             <div class="item">
               <span class="checkbox"></span>
-              ${item}
+              ${escapeHtml(item)}
             </div>
           `).join('')}
           <div style="margin-top: 50px; font-size: 10px; color: #999; text-align: center;">
@@ -286,25 +288,25 @@ export function PautasPage({ store }: Props) {
 
       {(isAdmin || isMaster) && (
         <div className="grid md:grid-cols-2 gap-4 mt-6">
-          <div className="p-4 rounded-2xl bg-sky-50 border border-sky-100 flex gap-4">
-            <div className="p-2 bg-sky-100 rounded-full text-sky-600 shrink-0 h-fit">
+          <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex gap-4">
+            <div className="p-2 bg-sky-500/15 rounded-full text-sky-600 dark:text-sky-400 shrink-0 h-fit">
               <ClipboardList className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-sky-800">Do Planejamento à Ata</h4>
-              <p className="text-xs text-sky-700 leading-relaxed mt-1">
+              <h4 className="font-bold text-sm text-sky-900 dark:text-sky-200">Do Planejamento à Ata</h4>
+              <p className="text-xs text-sky-800 dark:text-sky-300 leading-relaxed mt-1">
                 Ao clicar em <strong>"Gerar Ata"</strong>, todos os tópicos da pauta são levados para o editor. Isso garante que nenhum assunto planejado seja esquecido no registro oficial.
               </p>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex gap-4">
-            <div className="p-2 bg-slate-200 rounded-full text-slate-600 shrink-0 h-fit">
+          <div className="p-4 rounded-2xl bg-muted/50 border flex gap-4">
+            <div className="p-2 bg-muted rounded-full text-muted-foreground shrink-0 h-fit">
               <Printer className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-slate-800">Guia da Reunião</h4>
-              <p className="text-xs text-slate-700 leading-relaxed mt-1">
+              <h4 className="font-bold text-sm text-foreground">Guia da Reunião</h4>
+              <p className="text-xs text-muted-foreground leading-relaxed mt-1">
                 Imprima a pauta e distribua para os membros da mesa. O documento impresso possui espaços para marcação (check), ajudando a manter o foco durante a assembleia.
               </p>
             </div>
@@ -314,5 +316,3 @@ export function PautasPage({ store }: Props) {
     </div>
   );
 }
-
-

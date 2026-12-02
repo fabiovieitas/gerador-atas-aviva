@@ -99,9 +99,8 @@ export function AppSidebar({ store }: { store: ReturnType<typeof useAtaStore> })
             <img src={logoAviva} alt="Igreja Evangélica Aviva" className="w-11 h-11 rounded-lg object-contain" />
             <div>
               <h2 className="text-base font-bold text-sidebar-foreground">Igreja AVIVA</h2>
-              <p className="text-xs text-sidebar-foreground/60 flex items-center gap-2">
-                Gerador de Atas <span className="opacity-50">v{APP_VERSION}</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[9px] font-bold uppercase tracking-wider border border-primary/20">BETA</span>
+              <p className="text-xs text-sidebar-foreground/70 flex items-center gap-1.5">
+                Secretaria Oficial <span className="opacity-60">v{APP_VERSION}</span>
               </p>
             </div>
           </div>

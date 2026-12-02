@@ -67,4 +67,8 @@ export interface AtaHistorico {
   geradoEm: string;
   fotosAssinaturaUrls?: string[];
   tags?: string[];
+  numeroAta?: number | null;
+  anoAta?: number | null;
+  status?: 'rascunho' | 'lavrada';
+  hashIntegridade?: string | null;
 }

@@ -11,7 +11,7 @@ const emptyMes = (): DadosFinanceiros => ({
   caixaInicial: '', entradas: '', saidas: '', caixaFinal: '',
 });
 
-const cleanUrls = (val: any): string[] => {
+const cleanUrls = (val: unknown): string[] => {
   if (Array.isArray(val)) return val;
   if (typeof val === 'string' && val.startsWith('{') && val.endsWith('}')) {
     const inner = val.slice(1, -1).trim();
@@ -58,14 +58,20 @@ export function useAtaStore() {
     regimento_texto?: string,
     estatuto_pdf_url?: string,
     regimento_pdf_url?: string,
-    gemini_api_key?: string
+    gemini_api_key?: string,
+    cnpj?: string,
+    endereco?: string,
+    titulo_dirigente_padrao?: string,
+    dirigente_padrao?: string,
+    secretario_padrao?: string,
+    tesoureiro_padrao?: string
   } | null>(null);
   const [churchError, setChurchError] = useState<string | null>(null);
   const [currentAtaId, setCurrentAtaId] = useState<string | number | null>(null);
   const [originalAtaData, setOriginalAtaData] = useState<AtaHistorico | null>(null);
   const [presenceSessionId, setPresenceSessionId] = useState<string | null>(null);
 
-  const logAudit = useCallback(async (action: string, details: string, tableName?: string, recordId?: string, oldData?: any, newData?: any) => {
+  const logAudit = useCallback(async (action: string, details: string, tableName?: string, recordId?: string, oldData?: unknown, newData?: unknown) => {
     if (!user || !profile?.church_id) return;
     try {
       await supabase.from('audit_logs').insert({
@@ -75,8 +81,8 @@ export function useAtaStore() {
         details,
         table_name: tableName,
         record_id: recordId,
-        old_data: oldData,
-        new_data: newData
+        old_data: oldData as Record<string, unknown>,
+        new_data: newData as Record<string, unknown>
       });
     } catch (err) {
       console.error('Erro ao gravar log de auditoria:', err);
@@ -97,25 +103,21 @@ export function useAtaStore() {
 
         const isAdminOrMaster = isAdmin || isMaster;
 
-        // 1. Fetch churches if admin
         if (isAdminOrMaster) {
           const { data: cData } = await supabase.from('churches').select('id, nome').order('nome');
           if (cData) setChurches(cData);
         }
 
-        // 2. Identify the target church ID
-        let idToFetch = isAdminOrMaster ? (selectedChurchId || 'all') : profile?.church_id;
+        const idToFetch = isAdminOrMaster ? (selectedChurchId || 'all') : profile?.church_id;
 
-        // 3. Fetch Church Info
         if (idToFetch && idToFetch !== 'all') {
-          const { data: churchData, error: churchErr } = await supabase
+          const { data: churchData } = await supabase
             .from('churches')
-            .select('nome, cidade, estado, logo_url, estatuto_texto, regimento_texto, gemini_api_key')
+            .select('*')
             .eq('id', idToFetch)
             .maybeSingle();
 
           if (churchData) {
-            // Global Fallback for missing legal texts
             if (!churchData.estatuto_texto || !churchData.regimento_texto) {
               const { data: globalLegal } = await supabase
                 .from('churches')
@@ -131,14 +133,28 @@ export function useAtaStore() {
                 churchData.regimento_pdf_url = churchData.regimento_pdf_url || globalLegal.regimento_pdf_url;
               }
             }
-            setChurchInfo(churchData as any);
+            const ext = churchData as unknown as Record<string, string | null | undefined>;
+            setChurchInfo(churchData as unknown as NonNullable<typeof churchInfo>);
+            if (
+              ext.cnpj || ext.endereco || ext.titulo_dirigente_padrao ||
+              ext.dirigente_padrao || ext.secretario_padrao || ext.tesoureiro_padrao
+            ) {
+              setDefaults(prev => ({
+                ...prev,
+                ...(ext.cnpj ? { cnpj: ext.cnpj } : {}),
+                ...(ext.endereco ? { localReuniao: ext.endereco } : {}),
+                ...(ext.titulo_dirigente_padrao ? { tituloDirigente: ext.titulo_dirigente_padrao } : {}),
+                ...(ext.dirigente_padrao ? { pastorDirigente: ext.dirigente_padrao } : {}),
+                ...(ext.secretario_padrao ? { nomeSecretario: ext.secretario_padrao } : {}),
+                ...(ext.tesoureiro_padrao ? { tesoureira: ext.tesoureiro_padrao } : {}),
+              }));
+            }
             setChurchError(null);
           } else {
             console.warn("Church not found or no access:", idToFetch);
             setChurchInfo(null);
           }
         } else {
-          // Global Mode Fallback
           const { data: globalLegal } = await supabase
             .from('churches')
             .select('nome, estatuto_texto, regimento_texto, estatuto_pdf_url, regimento_pdf_url, gemini_api_key')
@@ -158,7 +174,6 @@ export function useAtaStore() {
           });
         }
 
-        // 4. Fetch Members & History if we have an ID
         const finalId = (idToFetch && idToFetch !== 'all') ? idToFetch : null;
         
         const mQuery = supabase.from('membros').select('*').order('nome');
@@ -180,20 +195,26 @@ export function useAtaStore() {
           .order('created_at', { ascending: false });
         const { data: hData } = await (finalId ? hQuery.eq('church_id', finalId) : hQuery);
         if (hData) {
-          setHistorico(hData.map(h => ({
-            id: h.id,
-            titulo: h.titulo,
-            data: (h.dados_json as any)?.dataReuniao || '',
-            tipo: (h.dados_json as any)?.tipoAssembleia || '',
-            dados: h.dados_json as any,
-            membrosPresentes: (h.dados_json as any)?.membrosPresentes || [],
-            ataTexto: h.conteudo || '',
-            geradoEm: h.created_at,
-            fotosAssinaturaUrls: (h.dados_json as any)?.fotosAssinaturaUrls || (h.foto_assinatura_url ? [h.foto_assinatura_url] : []),
-            tags: (h.dados_json as any)?.tags || h.tags || [],
-            criadoPor: (h as any).creator?.nome || 'Sistema',
-            editadoPor: (h as any).editor?.nome || null
-          })));
+          setHistorico(hData.map(h => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const dadosJson = h.dados_json as any;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const rawH = h as any;
+            return {
+              id: h.id,
+              titulo: h.titulo,
+              data: dadosJson?.dataReuniao || '',
+              tipo: dadosJson?.tipoAssembleia || '',
+              dados: dadosJson,
+              membrosPresentes: dadosJson?.membrosPresentes || [],
+              ataTexto: h.conteudo || '',
+              geradoEm: h.created_at,
+              fotosAssinaturaUrls: dadosJson?.fotosAssinaturaUrls || (h.foto_assinatura_url ? [h.foto_assinatura_url] : []),
+              tags: dadosJson?.tags || h.tags || [],
+              criadoPor: rawH.creator?.nome || 'Sistema',
+              editadoPor: rawH.editor?.nome || null
+            };
+          }));
         }
       } catch (err) {
         console.error("Critical error in AtaStore:", err);
@@ -202,11 +223,9 @@ export function useAtaStore() {
     fetchNuvem();
   }, [selectedChurchId, profile, user, authLoading, isAdmin, isMaster]);
 
-  // Sincronização em Tempo Real da Presença (Global) - Resposta Instantânea
   useEffect(() => {
     if (!presenceSessionId) return;
 
-    // Buscar fotos de assinaturas iniciais da sessão
     supabase
       .from('assembly_sessions')
       .select('fotos_assinatura_urls')
@@ -221,7 +240,6 @@ export function useAtaStore() {
         }
       });
 
-    // Canal para marcar presença
     const presenceChannel = supabase
       .channel(`global-presenca-${presenceSessionId}`)
       .on("postgres_changes", {
@@ -229,14 +247,12 @@ export function useAtaStore() {
         schema: "public",
         table: "assembly_attendance",
       }, (payload) => {
-        // Se for uma entrada, verificamos se é para nós
         if (payload.eventType === 'INSERT' && payload.new.session_id === presenceSessionId) {
           const novoNome = payload.new.membro_nome;
           setMembrosPresentes(prev => prev.includes(novoNome) ? prev : [...prev, novoNome]);
           return;
         }
 
-        // Se for uma saída (DELETE), recarregamos sempre para garantir sincronia total
         if (payload.eventType === 'DELETE') {
           supabase
             .from("assembly_attendance")
@@ -249,7 +265,6 @@ export function useAtaStore() {
       })
       .subscribe();
 
-    // Canal para atualizações da sessão (ex: envio de fotos de assinaturas por celular)
     const sessionChannel = supabase
       .channel(`global-sessao-${presenceSessionId}`)
       .on("postgres_changes", {
@@ -258,6 +273,7 @@ export function useAtaStore() {
         table: "assembly_sessions",
         filter: `id=eq.${presenceSessionId}`,
       }, (payload) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const updatedSession = payload.new as any;
         if (updatedSession) {
           setFormData(prev => ({
@@ -284,7 +300,6 @@ export function useAtaStore() {
       if (['caixaInicial', 'entradas', 'saidas'].includes(field)) {
         const parse = (v: string) => {
           if (!v) return 0;
-          // Remove R$, espaços e o ponto de milhar para converter corretamente para float
           const cleaned = v.replace(/[R$\s]/g, '').replace(/\./g, '').replace(',', '.');
           const n = parseFloat(cleaned);
           return isNaN(n) ? 0 : n;
@@ -351,7 +366,6 @@ export function useAtaStore() {
         const { error } = await supabase.from('membros').delete().eq('id', membro.id);
         if (error) throw error;
       } else {
-        // Fallback para deletar por nome se não tiver ID (membros antigos)
         await supabase.from('membros').delete().eq('church_id', profile?.church_id).eq('nome', membro.nome);
       }
       
@@ -380,7 +394,6 @@ export function useAtaStore() {
         const { error } = await supabase.from('membros').update(payload).eq('id', membroAntigo.id);
         if (error) throw error;
       } else {
-        // Fallback por nome
         const { error } = await supabase.from('membros').update(payload).eq('church_id', profile.church_id).eq('nome', membroAntigo.nome);
         if (error) throw error;
       }
@@ -400,13 +413,33 @@ export function useAtaStore() {
     );
   }, []);
 
+  const carregarDePauta = useCallback((pauta: { data_prevista?: string; local_sugerido?: string; titulo?: string; itens?: string[] }) => {
+    const novasDeliberacoes: Deliberacao[] = (pauta.itens || [])
+      .filter(item => item && item.trim() !== '')
+      .map((item, idx) => ({
+        id: `${Date.now()}-${idx}`,
+        texto: item
+      }));
+
+    setFormData({
+      ...initialFormData,
+      dataReuniao: pauta.data_prevista || '',
+      localReuniao: pauta.local_sugerido || '',
+      assuntosPrincipais: pauta.titulo || '',
+      deliberacoes: novasDeliberacoes
+    });
+    setMembrosPresentes([]);
+    setAtaGerada('');
+    setCurrentAtaId(null);
+    setOriginalAtaData(null);
+  }, []);
+
   const gerarAta = useCallback(() => {
     const d = formData;
     const activeMembros = membros.filter(m => m.ativo);
     const getMembro = (nome: string) => activeMembros.find(mb => mb.nome === nome);
     const tituloOficial = d.tituloDirigente || defaults?.tituloDirigente || 'Presbítero';
     
-    // Função auxiliar para nomes e cargos
     const refMembro = (nome: string, formal: boolean = false) => {
       if (nome && (nome === d.pastorDirigente || (defaults?.pastorDirigente && nome === defaults.pastorDirigente))) {
         if (formal) return `${tituloOficial} ${nome}`;
@@ -422,7 +455,6 @@ export function useAtaStore() {
       return `${m.genero === 'feminino' ? 'a irmã' : 'o irmão'} ${nome}`;
     };
 
-    // Data por extenso
     const data = d.dataReuniao ? new Date(d.dataReuniao + 'T12:00:00') : new Date();
     const meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
     const diaNum = data.getDate();
@@ -430,30 +462,38 @@ export function useAtaStore() {
     const mesExtenso = meses[data.getMonth()];
     const anoExtenso = numeroParaExtenso(data.getFullYear());
     
-    // Horários por extenso
     const formatHoraExtenso = (horario: string) => {
       if (!horario) return "___ horas e ___ minutos";
       const [h, m] = horario.split(':').map(Number);
       return `${numeroParaExtenso(h)} ${h === 1 ? 'hora' : 'horas'} e ${numeroParaExtenso(m)} ${m === 1 ? 'minuto' : 'minutos'}`;
     };
 
-    const localIgreja = churchInfo 
-      ? `${churchInfo.nome}, em ${churchInfo.cidade}, situada na ${d.localReuniao || '___'}`
-      : `IGREJA EVANGÉLICA AVIVA, em ${d.localReuniao || '___'}`;
-
     function numeroParaExtenso(n: number) {
       return numeroPorExtenso(n);
     }
 
-    // 1. TÍTULO
-    const cnpj = defaults?.cnpj ? ` - CNPJ: ${defaults.cnpj}` : '';
-    let texto = `ATA DE ASSEMBLEIA ${d.tipoAssembleia.toUpperCase()} DA IGREJA EVANGÉLICA AVIVA, EM ${churchInfo?.cidade.toUpperCase() || '___'}, ${churchInfo?.estado.toUpperCase() || '___'}${cnpj}, NA FORMA ABAIXO:\n\n`;
+    const nomeIgrejaBase = (churchInfo?.nome && churchInfo.nome !== 'Todas as Unidades') 
+      ? churchInfo.nome.toUpperCase() 
+      : 'IGREJA EVANGÉLICA AVIVA';
 
-    // 2. ABERTURA
+    const cidadeIgreja = churchInfo?.cidade || '';
+    const localInformado = d.localReuniao || '___';
+    
+    const localIgreja = cidadeIgreja && localInformado.toLowerCase().includes(cidadeIgreja.toLowerCase())
+      ? `${nomeIgrejaBase}, situada na ${localInformado}`
+      : cidadeIgreja
+        ? `${nomeIgrejaBase}, em ${cidadeIgreja}, situada na ${localInformado}`
+        : `${nomeIgrejaBase}, em ${localInformado}`;
+
+    const cnpj = defaults?.cnpj ? ` - CNPJ: ${defaults.cnpj}` : '';
+    const cidadeUF = churchInfo?.cidade && churchInfo?.estado 
+      ? `, EM ${churchInfo.cidade.toUpperCase()}, ${churchInfo.estado.toUpperCase()}` 
+      : '';
+    let texto = `ATA DE ASSEMBLEIA ${d.tipoAssembleia.toUpperCase()} DA ${nomeIgrejaBase}${cidadeUF}${cnpj}, NA FORMA ABAIXO:\n\n`;
+
     texto += `Ao ${diaExtenso} dia do mês de ${mesExtenso} do ano de ${anoExtenso}, às ${formatHoraExtenso(d.horaInicio)}, no templo da ${localIgreja}, `;
     texto += `reuniram-se, em Assembleia ${d.tipoAssembleia.toLowerCase()}, os membros ativos desta igreja, sob a direção d${refMembro(d.pastorDirigente)}, para deliberar sobre ${d.assuntosPrincipais || 'situações diversas'}.\n\n`;
 
-    // 3. QUÓRUM E EXPEDIENTE
     if (d.semQuorum) {
       texto += `Não havendo quórum suficiente em primeira convocação, a assembleia foi instalada em segunda convocação, às ${formatHoraExtenso(d.horaSegundaChamada || "___")}, com os membros presentes, conforme determina o parágrafo único do Art. 53 do Estatuto. Sendo assim, ${refMembro(d.pastorDirigente)} declara abertos os trabalhos. `;
     } else {
@@ -463,24 +503,67 @@ export function useAtaStore() {
     if (d.palavraInicial) {
       texto += `Ainda traz uma breve palavra sobre ${d.palavraInicial}. `;
     }
+
+    if (d.hinoHarpa) {
+      let hinoStr = d.hinoHarpa.trim();
+      if (/^h\.?\s*nº?/i.test(hinoStr) || /^hino\s*nº?/i.test(hinoStr)) {
+        hinoStr = hinoStr.replace(/^h\.?\s*nº?/i, '').replace(/^hino\s*nº?/i, '').trim();
+      }
+      texto += `Entoou-se o hino nº ${hinoStr} da Harpa Cristã. `;
+    }
     
-    texto += `Em seguida, é feita a leitura da ata do mês anterior, sendo a mesma aprovada de forma ${d.aprovacaoAtaAnterior}. `;
-    
-    // 4. RELATÓRIO FINANCEIRO
-    if (d.aprovacaoFinanceira) {
-      const mesFin = d.mes1;
-      texto += `Dando continuidade, convoca ${refMembro(d.tesoureira)} para apresentar o relatório financeiro referente ao mês de ${mesFin.nome} de ${mesFin.ano}. `;
-      texto += `Sendo assim, a mesma informou que o caixa inicial da igreja, em ${mesFin.nome} do ano de ${mesFin.ano}, foi de ${valorPorExtenso(mesFin.caixaInicial || "R$ 0,00")}, `;
-      texto += `a entrada de ${valorPorExtenso(mesFin.entradas || "R$ 0,00")}, saída de ${valorPorExtenso(mesFin.saidas || "R$ 0,00")} e tendo, como caixa final, a quantia de ${valorPorExtenso(mesFin.caixaFinal || "R$ 0,00")}. `;
-      
-      if (d.aprovadorConselhoFiscal) {
-        texto += `Após a apresentação, houve total apoio do conselho fiscal, representado por ${refMembro(d.aprovadorConselhoFiscal)}, e passou para a igreja a aprovação do relatório e seu conteúdo, sendo o mesmo aprovado de forma ${d.aprovacaoFinanceira ? 'unânime' : 'com ressalvas'}.\n\n`;
+    if (d.aprovacaoAtaAnterior === 'unanimidade') {
+      texto += `Em seguida, é feita a leitura da ata do mês anterior, sendo a mesma aprovada por unanimidade. `;
+    } else if (d.aprovacaoAtaAnterior === 'ressalvas') {
+      const nomeMembroRessalva = refMembro(d.ressalvaMembro);
+      const esclarecimentos = d.ressalvaEsclarecimentos?.trim()
+        ? `os devidos esclarecimentos (${d.ressalvaEsclarecimentos.trim()}) prestados por ${refMembro(d.pastorDirigente)}`
+        : `os devidos esclarecimentos prestados por ${refMembro(d.pastorDirigente)}`;
+      texto += `Em seguida, é feita a leitura da ata do mês anterior, havendo ressalva apresentada por ${nomeMembroRessalva}, que argumentou ${d.ressalvaMotivos || 'motivos diversos'}. `;
+      texto += `Após ${esclarecimentos}, ${nomeMembroRessalva} `;
+      if (d.ressalvaPosicaoFinal === 'retirou') {
+        texto += `retirou a ressalva após os esclarecimentos prestados, sendo a ata aprovada. `;
       } else {
-        texto += `Após a apresentação, o relatório foi aprovado de forma unânime pela assembleia.\n\n`;
+        texto += `manteve sua ressalva registrada na presente ata, sendo a mesma aprovada com ressalvas. `;
+      }
+    }
+    
+    const temTesoureira = Boolean(d.tesoureira);
+    const temMes1 = Boolean(d.mes1.nome);
+    const temMes2 = Boolean(d.incluirMes2 && d.mes2.nome);
+
+    if (temTesoureira || temMes1 || temMes2) {
+      const formatarDadosFinanceiros = (mesObj: DadosFinanceiros) => {
+        const nomeMes = mesObj.nome || '___';
+        const anoMes = mesObj.ano || new Date().getFullYear().toString();
+        const caixaIni = valorPorExtenso(mesObj.caixaInicial || "R$ 0,00");
+        const ent = valorPorExtenso(mesObj.entradas || "R$ 0,00");
+        const sai = valorPorExtenso(mesObj.saidas || "R$ 0,00");
+        const caixaFin = valorPorExtenso(mesObj.caixaFinal || "R$ 0,00");
+        return `o caixa inicial da igreja, em ${nomeMes} do ano de ${anoMes}, foi de ${caixaIni}, a entrada de ${ent}, saída de ${sai} e tendo, como caixa final, a quantia de ${caixaFin}`;
+      };
+
+      if (d.relatorioMultiplosMeses) {
+        const periodo = d.descricaoPeriodo || (temMes2 ? `${d.mes1.nome} e ${d.mes2.nome}` : d.mes1.nome);
+        texto += `Dando continuidade, convoca ${refMembro(d.tesoureira)} para apresentar o relatório financeiro referente ao período de ${periodo}. `;
+        texto += `Sendo assim, informou que em relação a ${d.mes1.nome}, ${formatarDadosFinanceiros(d.mes1)}. `;
+        if (temMes2) {
+          texto += `Em relação a ${d.mes2.nome}, ${formatarDadosFinanceiros(d.mes2)}. `;
+        }
+      } else {
+        const mesFin = d.mes1;
+        texto += `Dando continuidade, convoca ${refMembro(d.tesoureira)} para apresentar o relatório financeiro referente ao mês de ${mesFin.nome || '___'} de ${mesFin.ano}. `;
+        texto += `Sendo assim, a mesma informou que ${formatarDadosFinanceiros(mesFin)}. `;
+      }
+      
+      const tipoAprovacaoFin = d.aprovacaoFinanceira ? 'de forma unânime' : 'com ressalvas';
+      if (d.aprovadorConselhoFiscal) {
+        texto += `Após a apresentação, houve total apoio do conselho fiscal, representado por ${refMembro(d.aprovadorConselhoFiscal)}, e passou para a igreja a aprovação do relatório e seu conteúdo, sendo o mesmo aprovado ${tipoAprovacaoFin}.\n\n`;
+      } else {
+        texto += `Após a apresentação, o relatório foi aprovado ${tipoAprovacaoFin} pela assembleia.\n\n`;
       }
     }
 
-    // 5. DELIBERAÇÕES ADICIONAIS
     if (d.deliberacoes.length > 0) {
       texto += `Dando prosseguimento aos trabalhos, foram tratados os seguintes assuntos:\n`;
       d.deliberacoes.forEach((item) => {
@@ -489,29 +572,40 @@ export function useAtaStore() {
       texto += `\n`;
     }
 
-    // 6. FECHAMENTO
     texto += `Feito isso, ${refMembro(d.pastorDirigente, true)} encerrou esta Assembleia ${d.tipoAssembleia}, às ${formatHoraExtenso(d.horaTermino).split(' e ')[0]}, orando e impetrando a bênção apostólica. `;
     texto += `E, por não haver mais nada a ser tratado, eu, ${d.nomeSecretario || '___'}, na qualidade de ${getMembro(d.nomeSecretario)?.genero === 'masculino' ? '1º Secretário' : '1ª Secretária'}, lavrei a presente Ata, que após lida e aprovada pela Assembleia, vai assinada, por mim, pelo ${refMembro(d.pastorDirigente, true)} e por todos os membros da igreja presentes nesta Assembleia.\n\n`;
     
     texto += `{{ASSINATURAS}}`;
     
     return texto;
-  }, [formData, membros, churchInfo]);
+  }, [formData, membros, churchInfo, defaults?.tituloDirigente, defaults?.pastorDirigente, defaults?.cnpj]);
 
   const salvarNoHistorico = useCallback((texto: string) => {
     const d = formData;
     if (!d.dataReuniao) return;
     const titulo = `${d.dataReuniao} – Ata ${d.tipoAssembleia}`;
+    
     const novaAta: AtaHistorico = {
-      id: Date.now(), titulo, data: d.dataReuniao, tipo: d.tipoAssembleia,
-      dados: { ...d }, membrosPresentes: [...membrosPresentes],
-      ataTexto: texto, geradoEm: new Date().toISOString(),
+      id: currentAtaId || Date.now(), 
+      titulo, 
+      data: d.dataReuniao, 
+      tipo: d.tipoAssembleia,
+      dados: { ...d }, 
+      membrosPresentes: [...membrosPresentes],
+      ataTexto: texto, 
+      geradoEm: new Date().toISOString(),
       fotosAssinaturaUrls: d.fotosAssinaturaUrls || [],
     };
-    setHistorico(prev => [novaAta, ...prev]);
+
+    setHistorico(prev => {
+      if (typeof currentAtaId === 'string' || typeof currentAtaId === 'number') {
+        return prev.map(item => item.id === currentAtaId ? novaAta : item);
+      }
+      return [novaAta, ...prev];
+    });
 
     if (profile?.church_id && user) {
-      let areasModificadas: string[] = [];
+      const areasModificadas: string[] = [];
       if (currentAtaId && originalAtaData) {
         if (texto !== originalAtaData.ataTexto) areasModificadas.push("Texto Redigido");
         if (JSON.stringify(membrosPresentes) !== JSON.stringify(originalAtaData.membrosPresentes)) areasModificadas.push("Lista de Presença");
@@ -520,27 +614,28 @@ export function useAtaStore() {
         if (d.dataReuniao !== originalAtaData.dados.dataReuniao || d.horaInicio !== originalAtaData.dados.horaInicio || d.pastorDirigente !== originalAtaData.dados.pastorDirigente || d.nomeSecretario !== originalAtaData.dados.nomeSecretario || d.tesoureira !== originalAtaData.dados.tesoureira) areasModificadas.push("Informações/Cargos");
       }
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const extraAreas = (d as any).areasModificadas;
       const ataDataToSave = {
         titulo, 
         conteudo: texto, 
-        dados_json: { ...d, tags: d.tags || [], membrosPresentes, areasModificadas: areasModificadas.length > 0 ? areasModificadas : (d as any).areasModificadas },
+        dados_json: { ...d, tags: d.tags || [], membrosPresentes, areasModificadas: areasModificadas.length > 0 ? areasModificadas : extraAreas },
         tags: d.tags || [],
         church_id: (selectedChurchId && selectedChurchId !== 'all') ? selectedChurchId : profile.church_id,
         created_by: user.id
       };
 
-      // Se temos um ID (string do supabase), fazemos update em vez de upsert
       const query = typeof currentAtaId === 'string' 
         ? supabase.from('atas').update({ 
             titulo,
             conteudo: texto,
             dados_json: ataDataToSave.dados_json,
             tags: d.tags || [],
-            updated_by: user.id // Registra quem está editando
+            updated_by: user.id
           }).eq('id', currentAtaId)
         : supabase.from('atas').insert({
             ...ataDataToSave,
-            updated_by: user.id // No insert inicial, ele é o criador e editor
+            updated_by: user.id
           });
 
       query.select('id').single().then(async ({ data: ataData, error: saveErr }) => {
@@ -550,29 +645,53 @@ export function useAtaStore() {
           return;
         }
         
+        let savedId = currentAtaId;
         if (ataData) {
+          savedId = ataData.id;
           setCurrentAtaId(ataData.id);
+          setHistorico(prev => prev.map(item => item.id === novaAta.id ? { ...item, id: ataData.id } : item));
         }
         
         logAudit(currentAtaId ? 'EDITOU_ATA' : 'SALVOU_ATA', `Salvou a ata: ${titulo}`, 'atas');
         
-        // Item 8: Salvar Pendências no banco
-        const tasks = d.deliberacoes.filter(del => del.isTask);
-        if (tasks.length > 0 && ataData) {
-          const taskInserts = tasks.map(t => ({
-            church_id: profile.church_id,
-            ata_id: ataData.id,
-            titulo: t.texto.substring(0, 100),
-            descricao: t.texto,
-            responsavel: t.taskResponsible,
-            data_limite: t.taskDeadline,
-            status: 'pendente'
-          }));
-          await supabase.from('assembly_tasks').insert(taskInserts);
+        const finalAtaId = savedId;
+        if (finalAtaId) {
+          await supabase
+            .from('assembly_tasks')
+            .delete()
+            .eq('ata_id', finalAtaId)
+            .eq('status', 'pendente');
+
+          const { data: existingTasks } = await supabase
+            .from('assembly_tasks')
+            .select('descricao')
+            .eq('ata_id', finalAtaId)
+            .eq('status', 'concluido');
+
+          const concluidasSet = new Set((existingTasks || []).map(t => t.descricao));
+
+          const tasks = d.deliberacoes.filter(del => del.isTask);
+          if (tasks.length > 0) {
+            const taskInserts = tasks
+              .filter(t => !concluidasSet.has(t.texto))
+              .map(t => ({
+                church_id: profile.church_id,
+                ata_id: finalAtaId,
+                titulo: t.texto.substring(0, 100),
+                descricao: t.texto,
+                responsavel: t.taskResponsible,
+                data_limite: t.taskDeadline,
+                status: 'pendente'
+              }));
+            
+            if (taskInserts.length > 0) {
+              await supabase.from('assembly_tasks').insert(taskInserts);
+            }
+          }
         }
       });
     }
-  }, [formData, membrosPresentes, profile, user, logAudit]);
+  }, [formData, membrosPresentes, profile, user, logAudit, currentAtaId, originalAtaData, selectedChurchId]);
 
   const carregarDoHistorico = useCallback((ata: AtaHistorico) => {
     setFormData({
@@ -594,17 +713,19 @@ export function useAtaStore() {
     }
     if (data) {
       const h = data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const dadosJson = h.dados_json as any;
       const ata: AtaHistorico = {
         id: h.id,
         titulo: h.titulo,
-        data: (h.dados_json as any)?.dataReuniao || '',
-        tipo: (h.dados_json as any)?.tipoAssembleia || '',
-        dados: h.dados_json as any,
-        membrosPresentes: (h.dados_json as any)?.membrosPresentes || [],
+        data: dadosJson?.dataReuniao || '',
+        tipo: dadosJson?.tipoAssembleia || '',
+        dados: dadosJson,
+        membrosPresentes: dadosJson?.membrosPresentes || [],
         ataTexto: h.conteudo || '',
         geradoEm: h.created_at,
-        fotosAssinaturaUrls: (h.dados_json as any)?.fotosAssinaturaUrls || (h.foto_assinatura_url ? [h.foto_assinatura_url] : []),
-        tags: (h.dados_json as any)?.tags || h.tags || [],
+        fotosAssinaturaUrls: dadosJson?.fotosAssinaturaUrls || (h.foto_assinatura_url ? [h.foto_assinatura_url] : []),
+        tags: dadosJson?.tags || h.tags || [],
       };
       carregarDoHistorico(ata);
       setOriginalAtaData(ata);
@@ -630,6 +751,37 @@ export function useAtaStore() {
   const saveDefault = useCallback((key: string, value: string) => {
     setDefaults(prev => ({ ...prev, [key]: value }));
   }, [setDefaults]);
+
+  const saveChurchDefaults = useCallback(async () => {
+    const targetId = (selectedChurchId && selectedChurchId !== 'all')
+      ? selectedChurchId
+      : profile?.church_id;
+
+    if (!targetId || (!isAdmin && !isMaster)) {
+      return { syncedToCloud: false };
+    }
+
+    const payload: Record<string, string | null> = {
+      cnpj: defaults?.cnpj || null,
+      endereco: defaults?.localReuniao || null,
+      titulo_dirigente_padrao: defaults?.tituloDirigente || 'Presbítero',
+      dirigente_padrao: defaults?.pastorDirigente || null,
+      secretario_padrao: defaults?.nomeSecretario || null,
+      tesoureiro_padrao: defaults?.tesoureira || null,
+    };
+
+    const { error } = await supabase
+      .from('churches')
+      .update(payload as Record<string, unknown>)
+      .eq('id', targetId);
+
+    if (error) {
+      console.warn('Configurações salvas localmente; sincronização na nuvem pendente de migration:', error.message);
+      return { syncedToCloud: false, error: error.message };
+    }
+
+    return { syncedToCloud: true };
+  }, [selectedChurchId, profile?.church_id, isAdmin, isMaster, defaults]);
 
   const loadDefaults = useCallback(() => {
     setFormData(prev => ({
@@ -676,11 +828,9 @@ export function useAtaStore() {
       ]
     }));
 
-    // Se houver membros no banco, marca alguns como presentes
     if (membros.length > 0) {
       setMembrosPresentes(membros.slice(0, 3).map(m => m.nome));
     } else {
-      // Fallback caso não tenha membros cadastrados ainda
       setMembrosPresentes([nomePastor, nomeSecretario, nomeTesoureira]);
     }
   }, [membros]);
@@ -692,8 +842,8 @@ export function useAtaStore() {
     deliberacoes: formData.deliberacoes, addDeliberacao, updateDeliberacao, removeDeliberacao,
     ataGerada, setAtaGerada, gerarAta,
     historico, salvarNoHistorico, carregarDoHistorico, excluirDoHistorico,
-    limparFormulario, preencherTeste, loadAta,
-    defaults, saveDefault, loadDefaults,
+    limparFormulario, preencherTeste, loadAta, carregarDePauta,
+    defaults, saveDefault, saveChurchDefaults, loadDefaults,
     currentAtaId,
     selectedChurchId, setSelectedChurchId,
     churches,

@@ -33,7 +33,7 @@ export function LoginPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <img src="/logo_aviva.png" alt="Igreja AVIVA" className="h-20 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-foreground font-display">Gerador de Atas</h1>
+          <h1 className="text-2xl font-bold text-foreground font-display">Sistema Oficial de Atas</h1>
           <p className="text-muted-foreground text-sm mt-1">Igreja Evangélica AVIVA</p>
         </div>
 

@@ -28,41 +28,84 @@ export function CadastroPage() {
   useEffect(() => {
     // 0. Por segurança, se o usuário entrar nesta página para se cadastrar, 
     // garantimos que qualquer sessão anterior seja encerrada.
-    if (token) {
-      supabase.auth.signOut().then(() => {
-        // Limpa o estado local de isFirstUser se houver token
+    const initializePage = async () => {
+      if (token) {
+        await supabase.auth.signOut();
         setIsFirstUser(false);
-      });
-    }
-    
-    // 1. Se não tem token, verificamos se o sistema está vazio para permitir setup inicial
-    if (!token) {
-      // Usamos uma consulta simples apenas para saber se existe alguém
-      supabase.from('profiles').select('id', { count: 'exact', head: true }).then(({ count }) => {
-        setIsFirstUser(count === 0);
-        setValidating(false);
-      });
-      return;
-    }
 
-    // Se tem token, validamos o convite
-    supabase
-      .from('invites')
-      .select('nome, email, role, used, expires_at, church_id')
-      .eq('token', token)
-      .single()
-      .then(({ data, error: err }) => {
-        if (err || !data) {
-          setError('Convite não encontrado ou inválido.');
-        } else if (data.used) {
-          setError('Este convite já foi utilizado.');
-        } else if (new Date(data.expires_at) < new Date()) {
-          setError('Este convite expirou. Solicite um novo.');
-        } else {
-          setInvite({ nome: data.nome, email: data.email, role: data.role, church_id: data.church_id });
+        // 2. Quando HOUVER token na URL
+        try {
+          const { data: rpcData, error: rpcError } = await supabase.rpc('get_invite_by_token', { p_token: token });
+          
+          if (!rpcError && rpcData) {
+            const data = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+            if (!data) {
+              setError('Convite não encontrado ou inválido.');
+            } else if (data.used) {
+              setError('Este convite já foi utilizado.');
+            } else if (data.expires_at && new Date(data.expires_at) < new Date()) {
+              setError('Este convite expirou. Solicite um novo.');
+            } else {
+              setInvite({ nome: data.nome, email: data.email, role: data.role, church_id: data.church_id });
+            }
+          } else {
+            // Fallback caso a RPC ainda não esteja aplicada no banco
+            const { data: inviteData, error: inviteError } = await supabase
+              .from('invites')
+              .select('nome, email, role, used, expires_at, church_id')
+              .eq('token', token)
+              .single();
+
+            if (inviteError || !inviteData) {
+              setError('Convite não encontrado ou inválido.');
+            } else if (inviteData.used) {
+              setError('Este convite já foi utilizado.');
+            } else if (inviteData.expires_at && new Date(inviteData.expires_at) < new Date()) {
+              setError('Este convite expirou. Solicite um novo.');
+            } else {
+              setInvite({ nome: inviteData.nome, email: inviteData.email, role: inviteData.role, church_id: inviteData.church_id });
+            }
+          }
+        } catch (err) {
+          setError('Erro ao validar o convite.');
         }
         setValidating(false);
-      });
+      } else {
+        // 1. Quando NÃO houver token na URL
+        try {
+          // Tenta chamar has_any_profile
+          const { data: hasAny, error: rpcError } = await supabase.rpc('has_any_profile');
+          
+          if (!rpcError && typeof hasAny === 'boolean') {
+            if (hasAny) {
+              setError('Acesso restrito: o cadastro no sistema é realizado exclusivamente mediante link de convite emitido pela administração da Igreja AVIVA.');
+            } else {
+              setIsFirstUser(true);
+            }
+          } else {
+            // Fallback consultando profiles diretamente
+            const { count, error: countError } = await supabase
+              .from('profiles')
+              .select('id', { count: 'exact', head: true });
+
+            if (countError) {
+              throw countError;
+            }
+
+            if (count && count > 0) {
+              setError('Acesso restrito: o cadastro no sistema é realizado exclusivamente mediante link de convite emitido pela administração da Igreja AVIVA.');
+            } else {
+              setIsFirstUser(true);
+            }
+          }
+        } catch (err) {
+          setError('Erro ao verificar o status do sistema.');
+        }
+        setValidating(false);
+      }
+    };
+
+    initializePage();
   }, [token]);
 
   const handleRegister = async (e: React.FormEvent) => {

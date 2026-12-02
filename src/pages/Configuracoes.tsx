@@ -191,14 +191,19 @@ export function ConfiguracoesPage({ store }: Props) {
     }
   };
 
-  const handleSaveDefaults = (e: React.FormEvent) => {
+  const handleSaveDefaults = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    // As salvaguardas já acontecem via store.saveDefault conforme o usuário digita ou via botão
-    setTimeout(() => {
+    try {
+      const res = await store.saveChurchDefaults();
+      if (res.syncedToCloud) {
+        toast.success("Configurações salvas e sincronizadas na nuvem para toda a Igreja!");
+      } else {
+        toast.success("Configurações salvas neste dispositivo!");
+      }
+    } finally {
       setLoading(false);
-      toast.success("Configurações salvas com sucesso!");
-    }, 500);
+    }
   };
 
   const handleExport = () => ({
@@ -207,11 +212,60 @@ export function ConfiguracoesPage({ store }: Props) {
     defaults: store.defaults || {},
   });
 
-  const handleImport = (data: { membros?: any[]; historico?: any[]; defaults?: Record<string, string> }) => {
-    if (data.membros) localStorage.setItem('membrosAvivaAta', JSON.stringify(data.membros));
-    if (data.historico) localStorage.setItem('atasAvivaHistorico2025', JSON.stringify(data.historico));
-    if (data.defaults) localStorage.setItem('ataDefaults', JSON.stringify(data.defaults));
-    window.location.reload();
+  const handleImport = async (data: {
+    membros?: Array<{ nome: string; cargo?: string; genero?: 'masculino' | 'feminino'; ativo?: boolean }>;
+    historico?: unknown[];
+    defaults?: Record<string, string>;
+    dados?: { membros?: Array<{ nome: string; cargo?: string; genero?: 'masculino' | 'feminino'; ativo?: boolean }> };
+  }) => {
+    try {
+      if (data.defaults) {
+        localStorage.setItem('ataDefaults', JSON.stringify(data.defaults));
+      }
+
+      const membrosImportar = data.membros || data.dados?.membros || [];
+      const targetChurchId = (store.selectedChurchId && store.selectedChurchId !== 'all')
+        ? store.selectedChurchId
+        : profile?.church_id;
+
+      let inseridos = 0;
+      if (membrosImportar.length > 0 && targetChurchId) {
+        const { data: existentes } = await supabase
+          .from('membros')
+          .select('nome')
+          .eq('church_id', targetChurchId);
+
+        const nomesExistentes = new Set(
+          (existentes || []).map((m) => m.nome.trim().toLowerCase())
+        );
+
+        const novosMembros = membrosImportar
+          .filter((m) => m.nome && !nomesExistentes.has(m.nome.trim().toLowerCase()))
+          .map((m) => ({
+            church_id: targetChurchId,
+            nome: m.nome.trim(),
+            cargo: m.cargo || 'Membro',
+            genero: m.genero === 'feminino' ? 'feminino' : 'masculino',
+            ativo: m.ativo !== false,
+          }));
+
+        if (novosMembros.length > 0) {
+          const { error } = await supabase.from('membros').insert(novosMembros);
+          if (error) throw error;
+          inseridos = novosMembros.length;
+        }
+      }
+
+      toast.success(
+        inseridos > 0
+          ? `Backup restaurado! ${inseridos} novo(s) membro(s) importado(s) para o banco.`
+          : 'Configurações de backup restauradas com sucesso!'
+      );
+      setTimeout(() => window.location.reload(), 800);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro desconhecido';
+      toast.error(`Erro ao restaurar backup: ${msg}`);
+    }
   };
 
   const handleUploadDocument = async (type: "estatuto" | "regimento", e: React.ChangeEvent<HTMLInputElement>) => {
@@ -519,10 +573,10 @@ export function ConfiguracoesPage({ store }: Props) {
               </div>
               <div className="sm:col-span-2 pt-4 border-t space-y-4">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-purple-100 rounded-lg text-purple-600">
+                  <div className="p-1.5 bg-purple-500/15 rounded-lg text-purple-600 dark:text-purple-400">
                     <Key className="w-4 h-4" />
                   </div>
-                  <h4 className="font-bold text-purple-900">Inteligência Artificial (Gemini)</h4>
+                  <h4 className="font-bold text-purple-900 dark:text-purple-200">Inteligência Artificial (Gemini)</h4>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="gemini-key">Sua Chave de API do Gemini</Label>
@@ -569,8 +623,8 @@ export function ConfiguracoesPage({ store }: Props) {
                 </Button>
               </div>
               
-              <div className="bg-amber-50 p-4 rounded-lg border border-amber-200">
-                <p className="text-sm text-amber-800 font-medium">
+              <div className="bg-amber-500/10 p-4 rounded-lg border border-amber-500/20">
+                <p className="text-sm text-amber-900 dark:text-amber-200 font-medium">
                   <strong>Atenção:</strong> O Estatuto e o Regimento são únicos. Ao salvar aqui, as informações serão atualizadas para <strong>todas as unidades</strong> do sistema automaticamente.
                 </p>
               </div>
@@ -862,7 +916,7 @@ export function ConfiguracoesPage({ store }: Props) {
                                 <AlertTriangle className="w-3 h-3" /> Reset Pendente
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50">Ativo</Badge>
+                              <Badge variant="outline" className="text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10">Ativo</Badge>
                             )}
                           </TableCell>
                           <TableCell className="text-right">
@@ -898,7 +952,7 @@ export function ConfiguracoesPage({ store }: Props) {
                 Confirmar Reset de Senha
               </DialogTitle>
               <DialogDescription>
-                Você está prestes a resetar a senha de <strong>{selectedUser?.full_name}</strong>. 
+                Você está prestes a resetar a senha de <strong>{selectedUser?.nome || selectedUser?.full_name || 'este usuário'}</strong>. 
                 O usuário será obrigado a criar uma nova senha no próximo login.
               </DialogDescription>
             </DialogHeader>
@@ -914,11 +968,11 @@ export function ConfiguracoesPage({ store }: Props) {
             <div className="space-y-6">
               <BackupRestore onExport={handleExport} onImport={handleImport} />
               
-              <div className="p-4 rounded-2xl bg-orange-50 border border-orange-100 flex gap-4">
-                <Shield className="w-5 h-5 text-orange-600 shrink-0 mt-1" />
+              <div className="p-4 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex gap-4">
+                <Shield className="w-5 h-5 text-orange-600 dark:text-orange-400 shrink-0 mt-1" />
                 <div>
-                  <h4 className="font-bold text-sm text-orange-800">Cuidado com seus dados</h4>
-                  <p className="text-xs text-orange-700 leading-relaxed mt-1">
+                  <h4 className="font-bold text-sm text-orange-900 dark:text-orange-200">Cuidado com seus dados</h4>
+                  <p className="text-xs text-orange-800 dark:text-orange-300 leading-relaxed mt-1">
                     O backup exporta membros, histórico e suas configurações de automação. Mantenha este arquivo em local seguro.
                   </p>
                 </div>

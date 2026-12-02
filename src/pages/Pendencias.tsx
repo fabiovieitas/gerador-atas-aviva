@@ -204,7 +204,7 @@ export function PendenciasPage({ store }: Props) {
             return (
               <div 
                 key={task.id} 
-                className={`group relative flex items-start gap-4 p-4 rounded-2xl border bg-card transition-all hover:shadow-md ${task.status === 'concluido' ? 'opacity-70 bg-muted/30' : ''} ${isLate ? 'border-red-200 bg-red-50/30' : ''}`}
+                className={`group relative flex items-start gap-4 p-4 rounded-2xl border bg-card transition-all hover:shadow-md ${task.status === 'concluido' ? 'opacity-70 bg-muted/30' : ''} ${isLate ? 'border-red-500/30 bg-red-500/5' : ''}`}
               >
                 <button 
                   onClick={() => handleToggleStatus(task)}
@@ -273,13 +273,13 @@ export function PendenciasPage({ store }: Props) {
         </div>
       )}
 
-      <div className="p-4 rounded-2xl bg-amber-50 border border-amber-100 flex gap-4">
-        <div className="p-2 bg-amber-100 rounded-full text-amber-600 shrink-0 h-fit">
+      <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex gap-4">
+        <div className="p-2 bg-amber-500/15 rounded-full text-amber-600 dark:text-amber-400 shrink-0 h-fit">
           <Clock className="w-5 h-5" />
         </div>
         <div>
-          <h4 className="font-bold text-sm text-amber-800">Como funcionam as Pendências?</h4>
-          <p className="text-xs text-amber-700 leading-relaxed mt-1">
+          <h4 className="font-bold text-sm text-amber-900 dark:text-amber-200">Como funcionam as Pendências?</h4>
+          <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed mt-1">
             As pendências são geradas automaticamente quando você marca um registro na **Nova Ata** como "Pendência". 
             Aqui você pode marcar como concluído ou excluir tarefas que já foram resolvidas. 
             Tarefas com prazo vencido aparecerão destacadas em vermelho.

@@ -326,13 +326,13 @@ export function AgendaPage({ store }: Props = {}) {
         )}
       </div>
 
-      <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100 flex gap-4">
-        <div className="p-2 bg-blue-100 rounded-full text-blue-600 shrink-0 h-fit">
+      <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex gap-4">
+        <div className="p-2 bg-blue-500/15 rounded-full text-blue-600 dark:text-blue-400 shrink-0 h-fit">
           <CheckCircle2 className="w-5 h-5" />
         </div>
         <div>
-          <h4 className="font-bold text-sm text-blue-800">Dica de Produtividade</h4>
-          <p className="text-xs text-blue-700 leading-relaxed mt-1">
+          <h4 className="font-bold text-sm text-blue-900 dark:text-blue-200">Dica de Produtividade</h4>
+          <p className="text-xs text-blue-800 dark:text-blue-300 leading-relaxed mt-1">
             Ao clicar em <strong>"Iniciar Ata"</strong>, o sistema levará você para o gerador e preencherá automaticamente a data e a pauta da reunião. 
             Isso garante que nada do que foi planejado fique de fora do registro oficial.
           </p>

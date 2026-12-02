@@ -1,11 +1,11 @@
 {
-  "name": "Gerador de Atas AVIVA",
+  "name": "Sistema Oficial de Atas – Igreja AVIVA",
   "short_name": "Atas AVIVA",
-  "description": "Sistema Eclesiástico Oficial de Redação e Gestão de Atas da Igreja Evangélica AVIVA",
+  "description": "Sistema Eclesiástico Oficial de Redação, Gestão e Livro de Atas da Igreja Evangélica AVIVA",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#6366f1",
+  "theme_color": "#3c838d",
   "icons": [
     {
       "src": "/favicon.png",

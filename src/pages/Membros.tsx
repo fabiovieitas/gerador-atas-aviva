@@ -295,7 +295,7 @@ export function MembrosPage({ store }: Props) {
       </div>
 
       {(isAdmin || isMaster) && store.selectedChurchId === 'all' && (
-        <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm flex items-start gap-3">
+        <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200 text-sm flex items-start gap-3">
           <Church className="w-5 h-5 shrink-0 mt-0.5" />
           <p>
             <strong>Você está no modo Global.</strong><br/> 
@@ -308,14 +308,14 @@ export function MembrosPage({ store }: Props) {
       {store.selectedChurchId !== 'all' && (
         <>
           {store.membros.length > 0 && (store.historico?.length || 0) >= 2 && (
-        <div className="p-4 rounded-2xl bg-red-50 border border-red-100 space-y-3">
-          <div className="flex items-center gap-2 text-red-800">
-            <div className="p-1.5 bg-red-100 rounded-lg">
+        <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 space-y-3">
+          <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
+            <div className="p-1.5 bg-red-500/15 rounded-lg">
               <Users className="w-4 h-4" />
             </div>
             <h3 className="font-bold text-sm">Cuidado Pastoral: Membros Ausentes</h3>
           </div>
-          <p className="text-xs text-red-700 leading-relaxed">
+          <p className="text-xs text-red-700 dark:text-red-300/90 leading-relaxed">
             Os membros abaixo não constam como presentes nas últimas <strong>{Math.min(store.historico?.length || 0, 3)}</strong> reuniões. 
             Considere uma visita ou contato para cuidado.
           </p>
@@ -338,7 +338,7 @@ export function MembrosPage({ store }: Props) {
                 // É considerado ausente apenas se faltou em TODAS as reuniões válidas para ele
                 return atasValidas.every(ata => !ata.membrosPresentes?.includes(m.nome));
               }).map(m => (
-                <span key={m.nome} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-red-200 text-red-700 text-[10px] font-bold shadow-sm">
+                <span key={m.nome} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-card border border-red-500/30 text-red-700 dark:text-red-300 text-[10px] font-bold shadow-sm">
                   <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                   {m.nome}
                 </span>
@@ -473,26 +473,26 @@ export function MembrosPage({ store }: Props) {
                       </p>
                     </div>
                     <div className="flex gap-2 shrink-0">
-                      <span className="text-xs bg-green-100 text-green-800 border border-green-200 rounded-full px-2 py-0.5 font-semibold">{presentes.length} presentes</span>
-                      <span className="text-xs bg-red-100 text-red-800 border border-red-200 rounded-full px-2 py-0.5 font-semibold">{ausentes.length} ausentes</span>
+                      <span className="text-xs bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 rounded-full px-2 py-0.5 font-semibold">{presentes.length} presentes</span>
+                      <span className="text-xs bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 rounded-full px-2 py-0.5 font-semibold">{ausentes.length} ausentes</span>
                     </div>
                   </div>
                   {presentes.length > 0 && (
                     <div>
-                      <p className="text-xs font-semibold text-green-700 mb-1.5">✅ Presentes</p>
+                      <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 mb-1.5">✅ Presentes</p>
                       <div className="flex flex-wrap gap-1.5">
                         {presentes.map((nome) => (
-                          <span key={nome} className="text-xs bg-green-50 text-green-800 border border-green-200 rounded-md px-2 py-0.5">{nome}</span>
+                          <span key={nome} className="text-xs bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 rounded-md px-2 py-0.5">{nome}</span>
                         ))}
                       </div>
                     </div>
                   )}
                   {ausentes.length > 0 && (
                     <div>
-                      <p className="text-xs font-semibold text-red-700 mb-1.5">❌ Ausentes</p>
+                      <p className="text-xs font-semibold text-red-700 dark:text-red-300 mb-1.5">❌ Ausentes</p>
                       <div className="flex flex-wrap gap-1.5">
                         {ausentes.map((nome) => (
-                          <span key={nome} className="text-xs bg-red-50 text-red-800 border border-red-200 rounded-md px-2 py-0.5">{nome}</span>
+                          <span key={nome} className="text-xs bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/20 rounded-md px-2 py-0.5">{nome}</span>
                         ))}
                       </div>
                     </div>
@@ -514,25 +514,25 @@ export function MembrosPage({ store }: Props) {
 
       {(isAdmin || isMaster) && (
         <div className="grid md:grid-cols-2 gap-4 mt-6">
-          <div className="p-4 rounded-2xl bg-teal-50 border border-teal-100 flex gap-4">
-            <div className="p-2 bg-teal-100 rounded-full text-teal-600 shrink-0 h-fit">
+          <div className="p-4 rounded-2xl bg-teal-500/10 border border-teal-500/20 flex gap-4">
+            <div className="p-2 bg-teal-500/15 rounded-full text-teal-600 dark:text-teal-400 shrink-0 h-fit">
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-teal-800">Organização por Cargos</h4>
-              <p className="text-xs text-teal-700 leading-relaxed mt-1">
+              <h4 className="font-bold text-sm text-teal-900 dark:text-teal-200">Organização por Cargos</h4>
+              <p className="text-xs text-teal-800 dark:text-teal-300 leading-relaxed mt-1">
                 Manter o cargo e o gênero atualizados ajuda o sistema a gerar o texto da ata corretamente (ex: "o Pastor", "a Secretária"), evitando ajustes manuais no editor.
               </p>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-100 flex gap-4">
-            <div className="p-2 bg-amber-100 rounded-full text-amber-600 shrink-0 h-fit">
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex gap-4">
+            <div className="p-2 bg-amber-500/15 rounded-full text-amber-600 dark:text-amber-400 shrink-0 h-fit">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-amber-800">Relatórios de Presença</h4>
-              <p className="text-xs text-amber-700 leading-relaxed mt-1">
+              <h4 className="font-bold text-sm text-amber-900 dark:text-amber-200">Relatórios de Presença</h4>
+              <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed mt-1">
                 Os relatórios em Excel são ótimos para reuniões de conselho. Você consegue ver o histórico de fidelidade e participação de cada membro nas assembleias.
               </p>
             </div>

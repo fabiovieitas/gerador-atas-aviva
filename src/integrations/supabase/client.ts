@@ -10,7 +10,7 @@ const envUrl = import.meta.env.VITE_SUPABASE_URL;
 const envKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 // Use active project credentials
-const SUPABASE_URL = (!envUrl || envUrl.includes('tkdtagdpqipdvwceqkoa') || envUrl.includes('pnxssrrfgmmcxvrwzkvh')) 
+export const SUPABASE_URL = (!envUrl || envUrl.includes('tkdtagdpqipdvwceqkoa') || envUrl.includes('pnxssrrfgmmcxvrwzkvh')) 
   ? ACTIVE_SUPABASE_URL 
   : envUrl;
 

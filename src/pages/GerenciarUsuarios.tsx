@@ -159,25 +159,25 @@ export function GerenciarUsuariosPage({ store }: Props) {
       </Tabs>
 
       <div className="grid md:grid-cols-2 gap-4 mt-8">
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 flex gap-4">
-          <div className="p-2 bg-rose-100 rounded-full text-rose-600 shrink-0 h-fit">
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex gap-4">
+          <div className="p-2 bg-rose-500/15 rounded-full text-rose-600 dark:text-rose-400 shrink-0 h-fit">
             <UserPlus className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-rose-800">Convites Seguros</h4>
-            <p className="text-xs text-rose-700 leading-relaxed mt-1">
+            <h4 className="font-bold text-sm text-rose-900 dark:text-rose-200">Convites Seguros</h4>
+            <p className="text-xs text-rose-800 dark:text-rose-300 leading-relaxed mt-1">
               Sempre utilize a aba <strong>"Convites"</strong> para trazer novos secretários. Isso vincula o novo usuário à igreja correta desde o início e garante que o cadastro seja feito apenas por pessoas autorizadas.
             </p>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex gap-4">
-          <div className="p-2 bg-slate-200 rounded-full text-slate-600 shrink-0 h-fit">
+        <div className="p-4 rounded-2xl bg-muted/50 border flex gap-4">
+          <div className="p-2 bg-muted rounded-full text-muted-foreground shrink-0 h-fit">
             <RefreshCcw className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-slate-800">Transparência e Auditoria</h4>
-            <p className="text-xs text-slate-700 leading-relaxed mt-1">
+            <h4 className="font-bold text-sm text-foreground">Transparência e Auditoria</h4>
+            <p className="text-xs text-muted-foreground leading-relaxed mt-1">
               As abas de <strong>"Atividade"</strong> e <strong>"Auditoria"</strong> servem para proteger você e a igreja. Elas registram quem fez o quê e quando, evitando mal-entendidos sobre alterações em atas ou membros.
             </p>
           </div>
